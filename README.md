@@ -1,4 +1,8 @@
 # The Emulation Tuning Kit - GTK Edition
+The **Gran Turismo Kit** (GTK) is a specialty installation for your **Retroid Pocket Flip2 SM8250** (or [sibling device](https://github.com/mercurious/etk/#handheld-system-support)) built on patched forks of [ROCKNIX](https://github.com/mercurious/rocknix-gtk) (OS/kernel), [RPCS3](https://github.com/mercurious/etk-rpcs3-gtk) (PS3 emulator) and [MESA Turnip](https://github.com/mercurious/etk-turnip-gtk) (Adreno Vulkan video driver), integrated with a custom middleware (the **ETK**), originally tuned for the **Gran Turismo series**. GT HD Concept, GT5 Prologue Spec II and Spec III, and GT6 are supported; GT5 reaches the track but still freezes the chip mid-race (tracked). Other game support is *emergent* and shows what the chassis can do.
+
+<img src="https://raw.githubusercontent.com/mercurious/etk/main/docs/screenshots/etk_NPUA80075_20260526_132550.png" width="640"
+     alt="GT5P Suzuka chase cam, blue Nissan Skyline GT-R approaching a sweeping corner, mini-map visible, position 12 of 12 lap 2 of 3." />
 
 > [!IMPORTANT]
 > **ETK v0.11.0 is out, built on ROCKNIX 20261101.** The OpenABL Edition moves the kit onto ROCKNIX's new bootloader, OpenABL. The GTK kernel now sits **beside** the stock one in its own boot entry, so a ROCKNIX update is safe to take, a kernel that won't load falls back to stock by itself, and the kit follows the OS without you.
@@ -7,11 +11,7 @@
 > - **On a GTK rig (ROCKNIX 20261001)?** With the charger on, ≥ 50 % battery and 2 GB free on `/storage`: in ROCKNIX, `START` → `UPDATES & DOWNLOADS` → stable → take 20261101 (it flashes the new bootloader — don't interrupt it). Then run the one-liner below and reboot once. Your device model, shaders, saves and tunes carry over.
 > - **On ETK v0.9.0 or older?** Remove the old kit first with the **current** `uninstall.sh` (`curl -fsSL https://raw.githubusercontent.com/mercurious/etk/main/uninstall.sh -o ~/etk/uninstall.sh && bash ~/etk/uninstall.sh`), then follow the step above.
 > - **Screen dark after the update?** Hold **Vol−** at power-on and set *Device model* to **Retroid Pocket Flip2** (*Flip2 Visionox* only on 12 GB units).
-
-The **Gran Turismo Kit** (GTK) is a specialty installation for your **Retroid Pocket Flip2 SM8250** (or [sibling device](https://github.com/mercurious/etk/#handheld-system-support)) built on patched forks of [ROCKNIX](https://github.com/mercurious/rocknix-gtk) (OS/kernel), [RPCS3](https://github.com/mercurious/etk-rpcs3-gtk) (PS3 emulator) and [MESA Turnip](https://github.com/mercurious/etk-turnip-gtk) (Adreno Vulkan video driver), integrated with a custom middleware (the **ETK**), originally tuned for the **Gran Turismo series**. GT HD Concept, GT5 Prologue Spec II and Spec III, and GT6 are supported; GT5 reaches the track but still freezes the chip mid-race (tracked). Other game support is *emergent* and shows what the chassis can do.
-
-<img src="https://raw.githubusercontent.com/mercurious/etk/main/docs/screenshots/etk_NPUA80075_20260526_132550.png" width="640"
-     alt="GT5P Suzuka chase cam, blue Nissan Skyline GT-R approaching a sweeping corner, mini-map visible, position 12 of 12 lap 2 of 3." />
+     
 
 - To flash an SD card, [download the latest card image](https://github.com/mercurious/etk/releases)
 - Or use the install commands below to [Quick Start](https://github.com/mercurious/etk/#quick-start) an existing ROCKNIX boot (re-run the same line anytime to update, repair or sync)
