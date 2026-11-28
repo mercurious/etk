@@ -113,13 +113,6 @@ The GTK fork is built from **ROCKNIX official release `20261101`** (the **GTK 0.
 | Emulator | RPCS3 **GTK Edition** 0.10.1 (ARMSX3 1.0.4 base) |
 | Driver | MESA Turnip 26.2.2 `gtk_0.7` (catalog of 9 in the DRIVER tab) |
 
-## Notes on ROCKNIX OS Updates
-Since 20261101, ROCKNIX boots through OpenABL, a bootloader with a menu of entries. The stock kernel and its entry stay exactly as ROCKNIX left them, and the kit adds its own beside them: the GTK kernel, a device tree derived from the OS's own, and one line that picks the default. The updater replaces only its own files, so an OS update can't cost you the GTK kernel. On the next boot the **ETK OS Guard** refreshes our entry and asks for one reboot.
-
-- **Fallbacks:** a kernel that fails to load falls through to stock by itself. Hold **Vol−** at power-on to pick any entry.
-- **The updater needs** 2 GB free on `/storage` and ≥ 50 % battery on the charger (it can flash the bootloader).
-- **If a new ROCKNIX moves to a new kernel:** the Guard sets stock as the default and says so once, until an ETK kernel for it ships.
-
 ## Removing ETK
 - `uninstall.sh` removes the kit and the GTK kernel and leaves ROCKNIX's own files alone (Windows: `windows_installer\etk-uninstall.ps1` runs the same block). It keeps a stock-kernel boot entry as a safe default; `--stock-entry-too` removes that as well. Your vault is kept unless you ask otherwise.
 
