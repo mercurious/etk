@@ -4,10 +4,11 @@
 Builds synthetic FDT blobs (no dtc needed) and asserts the patcher's behaviour on good AND
 broken input — a suite that only sees the happy path proves nothing. Runs on the host and on
 the rig (python3 is on ROCKNIX):
-    host: python3 tools/test_dtb_mic.py [real-stock.dtb]
+    host: python3 tools/test_dtb_mic.py [real-stock.dtb ...]
     rig:  scp bin/etk_dtb_mic.py tools/test_dtb_mic.py to /tmp;
           ssh 'python3 /tmp/test_dtb_mic.py /flash/boot/grub/sm8250-retroidpocket-flip2.dtb'
-The optional real DTB is only READ (derive output goes to a private tmp dir).
+The optional real DTBs are only READ (derive output goes to a private tmp dir). A real tree
+that already carries the mic (ROCKNIX 20261202+) is held to the stand-down, not the splice.
 Exit 0 = all pass; nonzero = number of failures.
 """
 import os
@@ -135,12 +136,11 @@ def sdhc(addr=0x8804000, status="okay", cd=True, broken=False, nonremovable=Fals
 
 def flip2(root_compat=("retroidpocket,rpflip2", "qcom,sm8250"), sound=True, widgets=None,
           routing=("SpkrLeft IN", "WSA_SPK1 OUT", "AMIC2", "MIC BIAS2"), card="qcom,sm8250-sndcard",
-          pmic=None, sd=()):
+          pmic=None, sd=(), widgets_after_routing=False):
     sprops = [("compatible", sl(card)), ("model", sl("RetroidPocket"))]
-    if widgets is not None:
-        sprops.append(("widgets", sl(*widgets)))
-    if routing is not None:
-        sprops.append(("audio-routing", sl(*routing)))
+    w = [("widgets", sl(*widgets))] if widgets is not None else []
+    r = [("audio-routing", sl(*routing))] if routing is not None else []
+    sprops += (r + w) if widgets_after_routing else (w + r)
     sprops.append(("phandle", struct.pack(">I", 0x266)))
     kids = [("soc@0", [("#address-cells", struct.pack(">I", 2))],
              [("codec@3370000", [("compatible", sl("qcom,sm8250-lpass-va-macro"))], [])]
@@ -149,6 +149,16 @@ def flip2(root_compat=("retroidpocket,rpflip2", "qcom,sm8250"), sound=True, widg
         kids.append(("sound", sprops, [("mm1-dai-link", [("link-name", sl("MultiMedia1"))], [])]))
     kids.append(("audio-codec", [("compatible", sl("qcom,wcd9385-codec"))], []))
     return fdt(("", [("compatible", sl(*root_compat)), ("model", sl("Retroid Pocket Flip2"))], kids))
+
+
+def native_flip2(sd=()):
+    """ROCKNIX 20261202's Flip 2 tree (our #3596 upstream), synthetic: the DMIC4 routes sit
+    INSIDE the stock audio-routing list (before the TX SWR pairs), widgets FOLLOW audio-routing,
+    and the connector already wires VBUS — the shape of the real tag's /sound and Type-C."""
+    return flip2(widgets=("Microphone", "Internal Mic"), widgets_after_routing=True,
+                 routing=("SpkrLeft IN", "WSA_SPK1 OUT", "AMIC2", "MIC BIAS2", "AMIC4", "MIC BIAS3",
+                          "DMIC4", "Internal Mic", "DMIC4", "MIC BIAS3", "TX SWR_ADC0", "ADC1_OUTPUT"),
+                 pmic=pm8150b(conn_vbus=True), sd=sd)
 
 
 def run(argv):
@@ -347,14 +357,55 @@ def main():
     check("all three deltas stand down -> SKIP, sdpoll reason named, nothing written",
           rc == 3 and "sdpoll=sd-host-no-cd-gpios" in txt and not os.path.exists(os.path.join(tmp, "sd_all_stand.out.dtb")))
 
-    if len(sys.argv) > 1:
-        real = sys.argv[1]
+    print("== mic-native stock tree (ROCKNIX 20261202 ships our #3596): stand down, never write")
+    nat = native_flip2()
+    rc, txt, src, out = derive_file(nat, tmp, "native")
+    check("20261202-shape tree -> SKIP already-patched, vbus=connector-has-vbus-supply, nothing written",
+          rc == 3 and "DTB_MIC_SKIP already-patched" in txt and "mic=already-patched" in txt
+          and "vbus=connector-has-vbus-supply" in txt and not os.path.exists(out))
+    check("native: 20261202-shape tree -> DTB_MIC_NATIVE already-patched (0)",
+          run(["native", src]) == (0, "DTB_MIC_NATIVE already-patched"))
+    nat_cases = [
+        ("20261101-shape stock tree (no mic)", flip2(pmic=pm8150b(conn_vbus=True)), (3, "DTB_MIC_NOT_NATIVE")),
+        ("routing names Internal Mic, no widgets", flip2(routing=("DMIC4", "Internal Mic")),
+         (0, "DTB_MIC_NATIVE stock-dt-already-routes-internal-mic")),
+        ("upstream widgets of its own", flip2(widgets=("Microphone", "Int Mic")),
+         (0, "DTB_MIC_NATIVE stock-dt-already-has-widgets")),
+        ("not a Flip 2 (RP5 compat) carrying the same /sound", flip2(root_compat=("retroidpocket,rp5",),
+         widgets=("Microphone", "Internal Mic"), routing=("DMIC4", "Internal Mic", "DMIC4", "MIC BIAS3")),
+         (3, "DTB_MIC_NOT_NATIVE")),
+        ("no /sound node", flip2(sound=False), (3, "DTB_MIC_NOT_NATIVE")),
+    ]
+    for desc, blob, want in nat_cases:
+        p = os.path.join(tmp, "nat_" + desc.replace(" ", "_").replace("/", "_") + ".dtb")
+        open(p, "wb").write(blob)
+        check(f"native: {desc} -> {want[1]} ({want[0]})", run(["native", p]) == want)
+    p = os.path.join(tmp, "nat_garbage.dtb")
+    open(p, "wb").write(b"\0" * 64)
+    rc, txt = run(["native", p])
+    check("native: not an FDT -> DTB_MIC_FAIL (1), never a native claim", rc == 1 and txt.startswith("DTB_MIC_FAIL"))
+    sdn = os.path.join(tmp, "native_sd.dtb")
+    open(sdn, "wb").write(native_flip2(sd=[sdhc()]))
+    rc, txt = run(["derive", "--sd-poll", sdn, os.path.join(tmp, "native_sd.out.dtb")])
+    check("--sd-poll on the native tree: only the SD swap applies, mic stays the OS's (already-patched)",
+          rc == 0 and "mic=already-patched vbus=connector-has-vbus-supply sdpoll=applied" in txt
+          and [x[:2] for x in flat(read(os.path.join(tmp, "native_sd.out.dtb"))) if x not in flat(read(sdn))]
+          == [(SD, "broken-cd")])
+
+    for i, real in enumerate(sys.argv[1:]):
         print(f"== real DTB {real}")
         data = open(real, "rb").read()
         h, sb, strings, toks = m.parse(data)
         check("real DTB re-serializes byte-identical (splicer proven on it)",
               m.build(h, data[40:h[2]], sb, strings) == data)
-        rc, txt, _src, out = derive_file(data, tmp, "real")
+        rc, txt, _src, out = derive_file(data, tmp, f"real{i}")
+        nrc, ntxt = run(["native", real])
+        if nrc == 0:
+            check(f"real native tree: derive stands down already-patched, nothing written ({txt.split(' base=')[0]})",
+                  rc == 3 and "DTB_MIC_SKIP already-patched" in txt and not os.path.exists(out))
+            check(f"real native tree: {ntxt}", ntxt == "DTB_MIC_NATIVE already-patched")
+            continue
+        check(f"real stock tree: not native ({ntxt})", ntxt == "DTB_MIC_NOT_NATIVE")
         if rc == 0:
             got = open(out, "rb").read()
             diff = [x for x in m.flatten(m.parse(got)[3]) if x not in m.flatten(toks)]

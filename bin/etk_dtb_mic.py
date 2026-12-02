@@ -68,6 +68,13 @@ binary FDT directly (no dtc: decompiling the stock Flip 2 DTB turns vreg_l11c's
       reported only when --sd-poll asks for it, so a default derive reads as before.
     etk_dtb_mic.py check <dtb>
         DTB_MIC_PATCHED | DTB_MIC_STOCK     exit 0 / 3   (the mic delta only)
+    etk_dtb_mic.py native <stock.dtb>
+        DTB_MIC_NATIVE <reason> | DTB_MIC_NOT_NATIVE   exit 0 / 3
+      NATIVE = the OS's own Flip 2 tree already carries the mic, so the kit's mic trio
+      (this splice + the UCM overlay) stands down. ROCKNIX 20261202 ships our #3596:
+      the same widgets + DMIC4 routes as this splice, so its tree reads already-patched.
+      Feed it STOCK trees only: a kit-spliced DTB reads native too (same bytes).
+      Consumers: os-install/build/gen_seed.sh (seed trio), bin/osguard.sh (slot note).
 """
 import hashlib
 import struct
@@ -420,6 +427,21 @@ def derive(data, mic=True, vbus=True, sdpoll=None):
     return out, status
 
 
+# The mic stand-downs that mean the OS's own tree took the mic over (see `native` above).
+NATIVE = ("already-patched", "stock-dt-already-has-widgets", "stock-dt-already-routes-internal-mic")
+
+
+def mic_native(data):
+    """-> the mic delta's stand-down reason when this Flip 2 tree already carries the mic, else None."""
+    if DEVICE_COMPAT not in root_compat(parse(data)[3]):
+        return None
+    try:
+        _mic_delta(data)
+    except Stand as e:
+        return str(e) if str(e) in NATIVE else None
+    return None
+
+
 def sha(b):
     return hashlib.sha256(b).hexdigest()
 
@@ -460,6 +482,17 @@ def main(argv):
             print("DTB_MIC_PATCHED")
             return 0
         print("DTB_MIC_STOCK")
+        return 3
+    if len(argv) == 3 and argv[1] == "native":
+        try:
+            reason = mic_native(open(argv[2], "rb").read())
+        except Exception as e:  # noqa: BLE001 — unreadable tree = not proven native
+            print(f"DTB_MIC_FAIL {type(e).__name__}: {e}")
+            return 1
+        if reason:
+            print(f"DTB_MIC_NATIVE {reason}")
+            return 0
+        print("DTB_MIC_NOT_NATIVE")
         return 3
     print(__doc__.split("\n\n")[-1])
     return 2

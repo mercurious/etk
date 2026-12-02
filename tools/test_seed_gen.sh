@@ -23,6 +23,10 @@
 #   * the bodies ARE install.sh's heredocs (byte-identical samples), the unquoted
 #     VPU unit has $ETK_ROOT expanded, boot scripts are +x, the mic trio and the
 #     capture-S16 pin ride, the Pitlink switch and OS links do not;
+#   * the mic trio is CONDITIONAL on the base image's Flip 2 DTBs (--base-dtb): a base
+#     whose trees already carry the mic (ROCKNIX 20261202, bin/etk_dtb_mic.py `native`)
+#     seeds no trio and no etk-ucm link; a 20261101 base, a mixed pair, or none = trio rides;
+#     optional real trees: REAL_DTBS_NATIVE="a.dtb b.dtb" REAL_DTBS_OLD="c.dtb d.dtb";
 #   * the generator FOLLOWS install.sh: a unit added to a copy of install.sh lands
 #     in the seed with its link; a unit enabled but never written fails the render;
 #   * the lane calls gen_seed.sh by default and stamps .kit_commit.
@@ -41,7 +45,7 @@ REV=""
 TD=$(mktemp -d); [ -n "${KEEP:-}" ] && echo "sandbox: $TD" || trap 'rm -rf "$TD"' EXIT
 R="$TD/repo"; mkdir -p "$R/os-install/build" "$R/bin" "$R/config/ucm"
 FILES="install.sh os-install/build/gen_seed.sh os-install/build/build_gtk_image_v2.sh os-install/build/mount-storage.sh bin/etk_pitstop.py \
-       config/etk-gtk-version.service config/etk-ucm.service config/etk-ucm-bind.sh config/ucm/sm8250-HiFi-RP.flip2.conf \
+       bin/etk_dtb_mic.py config/etk-gtk-version.service config/etk-ucm.service config/etk-ucm-bind.sh config/ucm/sm8250-HiFi-RP.flip2.conf \
        config/wireplumber-dp-s16.conf config/wireplumber-capture-s16.conf config/MangoHud.conf config/097-etk-turnip-dials.default"
 for f in $FILES; do
     if [ -n "$REV" ]; then git show "$REV:$f" > "$R/$f" 2>/dev/null || rm -f "$R/$f"; else cp "$f" "$R/$f"; fi
@@ -155,6 +159,44 @@ grep -q '^ETK_BATTERY_FLOOR=10$' "$SEED/etk_battery_guard.conf" 2>/dev/null && g
 [ -e "$SEED/profile.d/095-etk-pitlink" ] && bad "Pitlink switch seeded ON (must ship off)" || ok "Pitlink ships off: unit linked, 095-etk-pitlink absent (ConditionPathExists keeps it down)"
 [ -e "$SEED/profile.d/096-etk-rpcs3-flags" ] && bad "RPCS3 env flags seeded (operator-only)" || ok "no RPCS3 env flags seeded"
 [ -f "$SEED/MangoHud/MangoHud.conf" ] && ok "MangoHud.conf rides (STEP 3's push)" || bad "MangoHud.conf missing"
+
+# --- 6b. the mic trio follows the base image's DTB (ROCKNIX 20261202 carries the mic) -----
+# fixture trees from tools/test_dtb_mic.py's synthetic FDT builder (working tree: a harness helper)
+python3 - "$TD" "$PWD/tools" <<'PY' || bad "cannot build the fixture DTBs"
+import sys; sys.path.insert(0, sys.argv[2]); import test_dtb_mic as t
+open(sys.argv[1] + "/native.dtb", "wb").write(t.native_flip2())
+open(sys.argv[1] + "/old.dtb", "wb").write(t.flip2(pmic=t.pm8150b(conn_vbus=True)))
+PY
+has_trio() { [ -f "$1/system.d/etk-ucm.service" ] || [ -f "$1/etk-ucm-bind.sh" ] || [ -e "$1/etk-ucm" ] || [ -L "$1/system.d/multi-user.target.wants/etk-ucm.service" ]; }
+full_trio() { [ -f "$1/system.d/etk-ucm.service" ] && [ -x "$1/etk-ucm-bind.sh" ] && [ -f "$1/etk-ucm/HiFi-RP.conf" ] && [ -L "$1/system.d/multi-user.target.wants/etk-ucm.service" ]; }
+render() { local o="$TD/$1/.seed_config"; shift; rm -rf "$o"; [ -f "$GEN" ] && bash "$GEN" --repo "$R" --out "$o" --quiet "$@" > "$TD/render.out" 2>&1; }
+SN="$TD/nat/.seed_config"
+if render nat --base-dtb "$TD/native.dtb" --base-dtb "$TD/native.dtb"; then
+    ok "native base (both Flip 2 trees carry the mic): the render succeeds"
+    has_trio "$SN" && bad "native base: the mic trio (or its etk-ucm link) is seeded anyway" || ok "native base: NO mic trio (unit, link, bind script, overlay) -- STEP 6.76 retires it on such an OS"
+    [ -f "$SN/wireplumber/wireplumber.conf.d/51-etk-capture-s16.conf" ] && ok "native base: the capture S16 pin still rides (plan P4.3)" || bad "native base: capture S16 pin missing"
+    GOTN=$(cd "$SN" && find system.d custom_scripts -maxdepth 1 -type f | sort | tr '\n' ' ')
+    check "native base: unit set == install.sh's minus etk-ucm.service" "$GOTN" "$(printf '%s\n' "$WANT" | grep -vx 'system.d/etk-ucm.service' | tr '\n' ' ')"
+    DN=""; for l in "$SN"/system.d/*.wants/*; do t=$(readlink "$l"); [ -e "$SN/${t#/storage/.config/}" ] || DN="$DN $(basename "$l")"; done
+    [ -z "$DN" ] && ok "native base: every wants-link resolves" || bad "native base: dangling links:$DN"
+else bad "native base: the render failed ($(tail -n1 "$TD/render.out"))"; fi
+render old --base-dtb "$TD/old.dtb" --base-dtb "$TD/old.dtb" && full_trio "$TD/old/.seed_config" \
+    && ok "20261101 base (no mic in the trees): the trio rides as before" || bad "20261101 base: trio missing ($(tail -n1 "$TD/render.out"))"
+render mix --base-dtb "$TD/native.dtb" --base-dtb "$TD/old.dtb" && full_trio "$TD/mix/.seed_config" \
+    && ok "one tree native, one not: the trio rides (only an all-native base drops it)" || bad "mixed base: trio missing ($(tail -n1 "$TD/render.out"))"
+printf 'not a dtb' > "$TD/junk.dtb"
+if ! render junk --base-dtb "$TD/junk.dtb" && grep -q SEED_FAIL "$TD/render.out"; then ok "an unreadable base DTB FAILS the render (SEED_FAIL), never a guessed trio"
+else bad "an unreadable base DTB did not fail the render"; fi
+if [ -n "${REAL_DTBS_NATIVE:-}" ]; then
+    set -- ; for d in $REAL_DTBS_NATIVE; do set -- "$@" --base-dtb "$d"; done
+    render realnat "$@" && ! has_trio "$TD/realnat/.seed_config" && ok "REAL 20261202 Flip 2 trees: no mic trio seeded" || bad "REAL 20261202 trees: trio seeded or render failed ($(tail -n1 "$TD/render.out"))"
+fi
+if [ -n "${REAL_DTBS_OLD:-}" ]; then
+    set -- ; for d in $REAL_DTBS_OLD; do set -- "$@" --base-dtb "$d"; done
+    render realold "$@" && full_trio "$TD/realold/.seed_config" && ok "REAL 20261101 Flip 2 trees: the trio rides" || bad "REAL 20261101 trees: trio missing ($(tail -n1 "$TD/render.out"))"
+fi
+grep -q -- '--base-dtb' "$LANE" 2>/dev/null && grep -q '::/dtbs/sm8250-retroidpocket-flip2.dtb' "$LANE" \
+    && ok "image lane hands the base's own Flip 2 DTBs to gen_seed.sh (--base-dtb)" || bad "image lane does not pass the base DTBs to gen_seed.sh"
 
 # --- 7. the generator FOLLOWS install.sh (not a list) -----------------------------------
 R2="$TD/repo2"; rm -rf "$R2"; cp -a "$R" "$R2"

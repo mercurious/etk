@@ -37,25 +37,31 @@
 # dangling-link prune stay in build_gtk_image_v2.sh (they always were there;
 # tools/test_boot_identity.sh pins them by marker).
 #
-# Usage: gen_seed.sh --repo <etk checkout> --out <dir>   [--quiet]
+# Usage: gen_seed.sh --repo <etk checkout> --out <dir>   [--quiet] [--base-dtb <dtb>]...
 #   writes <dir>/{system.d,custom_scripts,profile.d,etk-ucm,wireplumber,...}
 #   and prints one "seed: ..." line per class; exit 1 with "SEED_FAIL ..." on
 #   any miss (a unit install.sh writes that this script cannot place is a
 #   bug here, never a card that quietly ships without it).
+#   --base-dtb: the base image's stock Flip 2 DTB(s). When EVERY one already
+#   carries the mic (bin/etk_dtb_mic.py `native`: ROCKNIX 20261202+, our #3596),
+#   the mic trio (etk-ucm unit + bind script + overlay) is left out, as
+#   install.sh STEP 6.76 retires it on such an OS. None given = the trio rides.
 # Harness: tools/test_seed_gen.sh (unit set == install.sh's; links resolve;
 # no placeholder survives once the lane's render ran; --against discriminates).
 # ==========================================================================
 set -u
-REPO=""; OUT=""; QUIET=0
+REPO=""; OUT=""; QUIET=0; BASE_DTBS=()
+USAGE="usage: $0 --repo <etk checkout> --out <seed dir> [--quiet] [--base-dtb <dtb>]..."
 while [ $# -gt 0 ]; do
     case "$1" in
         --repo) REPO="${2:?}"; shift 2 ;;
         --out)  OUT="${2:?}"; shift 2 ;;
         --quiet) QUIET=1; shift ;;
-        *) echo "usage: $0 --repo <etk checkout> --out <seed dir> [--quiet]" >&2; exit 2 ;;
+        --base-dtb) BASE_DTBS+=("${2:?}"); shift 2 ;;
+        *) echo "$USAGE" >&2; exit 2 ;;
     esac
 done
-[ -n "$REPO" ] && [ -n "$OUT" ] || { echo "usage: $0 --repo <etk checkout> --out <seed dir> [--quiet]" >&2; exit 2; }
+[ -n "$REPO" ] && [ -n "$OUT" ] || { echo "$USAGE" >&2; exit 2; }
 INST="$REPO/install.sh"
 [ -f "$INST" ] || { echo "SEED_FAIL no install.sh at $INST"; exit 1; }
 die() { echo "SEED_FAIL $*" >&2; exit 1; }
@@ -119,14 +125,34 @@ cp_cfg() {  # $1 repo-relative source  $2 rig path  $3 mode
     mkdir -p "$(dirname "$dst")"; tr -d '\r' < "$REPO/$1" > "$dst"; chmod "$3" "$dst"
     WRITTEN="$WRITTEN $2"
 }
+# The mic trio rides unless every base Flip 2 DTB already carries the mic (--base-dtb).
+MIC_NATIVE=0
+if [ "${#BASE_DTBS[@]}" -gt 0 ]; then
+    MIC_NATIVE=1
+    for d in "${BASE_DTBS[@]}"; do
+        v=$(python3 "$REPO/bin/etk_dtb_mic.py" native "$d" 2>&1); rc=$?
+        case "$rc" in
+            0) ;;
+            3) MIC_NATIVE=0 ;;
+            *) die "cannot judge the base DTB $d for the mic trio: $v" ;;
+        esac
+        say "base DTB $(basename "$d"): ${v}"
+    done
+fi
 cp_cfg config/etk-gtk-version.service          "$CFG_RIG/system.d/etk-gtk-version.service" 0644   # STEP 6.4 (lane renders @GTKVER@...)
-cp_cfg config/etk-ucm.service                  "$CFG_RIG/system.d/etk-ucm.service"         0644   # STEP 6.76
-cp_cfg config/etk-ucm-bind.sh                  "$CFG_RIG/etk-ucm-bind.sh"                  0755   # STEP 6.76
-cp_cfg config/ucm/sm8250-HiFi-RP.flip2.conf    "$CFG_RIG/etk-ucm/HiFi-RP.conf"             0644   # STEP 6.76
+if [ "$MIC_NATIVE" = 0 ]; then
+    cp_cfg config/etk-ucm.service               "$CFG_RIG/system.d/etk-ucm.service"         0644   # STEP 6.76
+    cp_cfg config/etk-ucm-bind.sh               "$CFG_RIG/etk-ucm-bind.sh"                  0755   # STEP 6.76
+    cp_cfg config/ucm/sm8250-HiFi-RP.flip2.conf "$CFG_RIG/etk-ucm/HiFi-RP.conf"             0644   # STEP 6.76
+fi
 cp_cfg config/wireplumber-dp-s16.conf          "$CFG_RIG/wireplumber/wireplumber.conf.d/50-etk-dp-audio-s16.conf" 0644   # STEP 6.75
 cp_cfg config/wireplumber-capture-s16.conf     "$CFG_RIG/wireplumber/wireplumber.conf.d/51-etk-capture-s16.conf" 0644   # STEP 6.75 (the mic needs S16)
 cp_cfg config/MangoHud.conf                    "$CFG_RIG/MangoHud/MangoHud.conf"           0644   # STEP 3
-say "config/ files: boot identity (placeholders for the lane), mic UCM overlay + bind + unit, 2 WirePlumber S16 pins, MangoHud"
+if [ "$MIC_NATIVE" = 0 ]; then
+    say "config/ files: boot identity (placeholders for the lane), mic UCM overlay + bind + unit, 2 WirePlumber S16 pins, MangoHud"
+else
+    say "config/ files: boot identity (placeholders for the lane), 2 WirePlumber S16 pins, MangoHud; mic trio NOT seeded (the base DTBs carry the mic natively)"
+fi
 
 # --- 3. the battery guard's conf, install.sh's defaults (STEP 6.79) -----------------
 BG_FLOOR=$(sed -n 's/.*ETK_BATTERY_FLOOR:-\([0-9]*\)}.*/\1/p' "$INST" | head -1)
@@ -146,6 +172,8 @@ ENABLED=$(grep -oE 'systemctl enable (/storage/\.config/system\.d/)?(\$u|[A-Za-z
 # the battery guard's `for u in a b c; do systemctl enable .../$u.service` loop
 for_u=$(sed -n 's/^for u in \(etk-[a-z -]*\); do$/\1/p' "$INST" | head -1)
 ENABLED=$(printf '%s\n' "$ENABLED" $(for u in $for_u; do echo "$u.service"; done) | grep -v '^\$u' | sort -u)
+# a native-mic base: STEP 6.76 retires etk-ucm.service instead of enabling it
+[ "$MIC_NATIVE" = 1 ] && ENABLED=$(printf '%s\n' "$ENABLED" | grep -vx 'etk-ucm.service')
 N_LINKS=0
 for unit in $ENABLED; do
     [ -f "$OUT/system.d/$unit" ] || die "install.sh enables $unit but the seed has no such unit"

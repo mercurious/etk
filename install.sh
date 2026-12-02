@@ -2152,6 +2152,9 @@ KERNELBLSREMOTE
             say "${C}[INFO] OpenABL boot chain: stock stays in /flash/KERNEL and its own entry. A load failure falls through to it; Vol-Down at power-on picks any entry. A ROCKNIX update leaves the kit's files alone; osguard re-renders them.${N}"
             case "$K_DTBV" in
                 mic)     say "${G}[ETK]${N} Flip 2 kit DTB derived from this OS's own tree (internal mic widget). Mic binds at STEP 6.76 after the cold boot." ;;
+                # bin/etk_dtb_mic.py NATIVE: the OS's own tree already carries the mic (20261202+)
+                "stock(already-patched)"|"stock(stock-dt-already-has-widgets)"|"stock(stock-dt-already-routes-internal-mic)")
+                         say "${C}[INFO] Flip 2 kit DTB: this OS's own tree already carries the internal mic (${K_DTBV}); the GTK entry boots it as shipped. STEP 6.76 checks the UCM half.${N}" ;;
                 stock*)  say "${Y}[WARN] Flip 2 kit DTB: the GTK entry uses the stock tree, ${K_DTBV}: the internal mic stays off.${N}" ;;
                 *)       say "${C}[INFO] Flip 2 kit DTB: ${K_DTBV}.${N}" ;;
             esac
@@ -4496,10 +4499,22 @@ fi
 # Verify: while the overlay is bound, hashing the stock path reads the OVERLAY, never the base
 # (a false "STALE" on every reinstall, car8 + car12 2026-10-13, mic working on both). The
 # bind script binds only after the base sha matched at this boot, so bound = base matched.
+# NATIVE (ROCKNIX 20261202+, our #3596): the booted DT routes "Internal Mic" and the stock
+# HiFi-RP.conf defines SectionDevice."Mic" — the OS does the trio's job, and its new stock
+# file would read as a false STALE. The question is the bind script's own (`--native`,
+# piped here: one test, at install and at every boot, no OS-date gate). Native -> the
+# trio is retired from the rig (unit disabled, unit + script + overlay removed); else
+# (20261101) the trio installs as before. Harness: tools/test_ucm_install.sh.
 ETK_INTERNAL_MIC="${ETK_INTERNAL_MIC:-1}"
+UCM_RETIRE="systemctl disable etk-ucm.service >/dev/null 2>&1; rm -f /storage/.config/system.d/etk-ucm.service /storage/.config/etk-ucm-bind.sh; rm -rf /storage/.config/etk-ucm"
 if [ "$ETK_INTERNAL_MIC" = "1" ] && [ -f ./config/ucm/sm8250-HiFi-RP.flip2.conf ] \
         && [ -f ./config/etk-ucm-bind.sh ] && [ -f ./config/etk-ucm.service ]; then
-    if ssh $RIG_SSH "tr '\0' '\n' < /sys/firmware/devicetree/base/compatible 2>/dev/null | grep -q '^retroidpocket,rpflip2$'" 2>/dev/null; then
+    if ! ssh $RIG_SSH "tr '\0' '\n' < /sys/firmware/devicetree/base/compatible 2>/dev/null | grep -q '^retroidpocket,rpflip2$'" 2>/dev/null; then
+        say "${C}[INFO] Internal-mic UCM overlay skipped: not a Retroid Pocket Flip 2${N}"
+    elif [ "$(ssh $RIG_SSH "tr -d '\r' | sh -s -- --native" < ./config/etk-ucm-bind.sh 2>/dev/null)" = "UCM_NATIVE" ]; then
+        ssh $RIG_SSH "$UCM_RETIRE" 2>/dev/null
+        say "${G}[ETK]${N} Flip 2 internal mic: native (ROCKNIX) — this OS's DT and UCM carry it; the kit's UCM overlay is retired (etk-ucm.service disabled and removed)"
+    else
         ssh $RIG_SSH "mkdir -p /storage/.config/etk-ucm && cat > /storage/.config/etk-ucm/HiFi-RP.conf" < ./config/ucm/sm8250-HiFi-RP.flip2.conf
         ssh $RIG_SSH "tr -d '\r' > /storage/.config/etk-ucm-bind.sh" < ./config/etk-ucm-bind.sh
         ssh $RIG_SSH "mkdir -p /storage/.config/system.d && tr -d '\r' > /storage/.config/system.d/etk-ucm.service" < ./config/etk-ucm.service
@@ -4515,11 +4530,9 @@ if [ "$ETK_INTERNAL_MIC" = "1" ] && [ -f ./config/ucm/sm8250-HiFi-RP.flip2.conf 
             *base=STALE*)           say "${Y}[WARN] Flip 2 internal mic: this OS's stock HiFi-RP.conf differs from the overlay's base — the overlay will NOT bind (mic off, stock UCM). Refresh config/ucm/ from the new stock file and reinstall.${N}" ;;
             *)                      say "${Y}[WARN] Flip 2 internal mic: UCM overlay deploy gave no status — check ssh output${N}" ;;
         esac
-    else
-        say "${C}[INFO] Internal-mic UCM overlay skipped: not a Retroid Pocket Flip 2${N}"
     fi
 else
-    ssh $RIG_SSH "systemctl disable etk-ucm.service >/dev/null 2>&1; rm -f /storage/.config/system.d/etk-ucm.service /storage/.config/etk-ucm-bind.sh; rm -rf /storage/.config/etk-ucm" 2>/dev/null
+    ssh $RIG_SSH "$UCM_RETIRE" 2>/dev/null
     [ "$ETK_INTERNAL_MIC" != "1" ] && say "${G}[ETK]${N} Internal-mic UCM overlay removed (kill-switch; stock UCM from the next boot)"
 fi
 

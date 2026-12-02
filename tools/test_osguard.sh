@@ -200,7 +200,7 @@ check "nothing healed while disabled" grep -q "rocknix-gtk" "$T/s7/flash/KERNEL"
 # when the suite runs from /tmp on the rig).
 HERE_T=$(cd "$(dirname "$0")" && pwd)
 DTB_TOOL_T="$HERE_T/../bin/etk_dtb_mic.py"; [ -f "$DTB_TOOL_T" ] || DTB_TOOL_T="$HERE_T/etk_dtb_mic.py"
-# mk_dtb <out> <variant: stock|stock2|upstream|stock_typec|stock2_typec>
+# mk_dtb <out> <variant: stock|stock2|upstream|stock_typec|stock2_typec|native>
 mk_dtb() {
     ETK_DTB_MIC="$DTB_TOOL_T" python3 - "$1" "$2" "$HERE_T" <<'PY'
 import sys; sys.path.insert(0, sys.argv[3]); import test_dtb_mic as t
@@ -210,7 +210,8 @@ blob = {"stock": t.flip2(),
         "upstream": t.flip2(widgets=("Microphone", "Int Mic")),
         "stock_typec": t.flip2(pmic=t.pm8150b()),
         "stock2_typec": t.flip2(routing=("SpkrLeft IN", "WSA_SPK1 OUT", "AMIC2", "MIC BIAS2", "AMIC1", "MIC BIAS1"),
-                                pmic=t.pm8150b())}[v]
+                                pmic=t.pm8150b()),
+        "native": t.native_flip2()}[v]
 open(sys.argv[1], "wb").write(blob)
 PY
 }
@@ -292,8 +293,19 @@ check "slot re-derived from the NEW stock DTB, VBUS-only" sh -c "python3 '$DTB_T
 check "the mic kill-switch survives the re-derive (no mic routes in the slot)" sh -c "python3 '$DTB_TOOL_T' check '$T/s13/flash/boot/grub/etk-flip2.dtb' >/dev/null; [ \$? = 3 ]"
 check "log names the deltas" grep -q "mic=off vbus=applied" "$T/s13/trip.log"
 
+echo "== SCENARIO 14: the update brought a MIC-NATIVE stock DTB (ROCKNIX 20261202) -> stock bytes in the slot, named native, stable =="
+dtb_fixture s14 native
+run_guard_dtb s14
+check "exit 0" [ "$(rc_of s14)" = "0" ]
+check "slot == the new stock DTB byte-for-byte (the OS's tree carries the mic)" cmp -s "$T/s14/flash/boot/grub/etk-flip2.dtb" "$T/s14/flash/boot/grub/sm8250-retroidpocket-flip2.dtb"
+check "slot re-derived from the NEW tree, not the stale 20261101 bank" sh -c "! cmp -s '$T/s14/flash/boot/grub/etk-flip2.dtb' '$T/s14/base.dtb'"
+check "log names the mic as native (already-patched), not 'kit deltas off'" sh -c "grep -q 'carries the internal mic natively (already-patched)' '$T/s14/trip.log' && ! grep -q 'kit deltas off' '$T/s14/trip.log'"
+check "bank base updated to the new stock DTB" [ "$(cat "$T/s14/heal/DTB.base.sha256")" = "$(sha256sum "$T/s14/flash/boot/grub/sm8250-retroidpocket-flip2.dtb" | cut -d' ' -f1)" ]
+rm -f "$T/s14/marker"; run_guard_dtb s14
+check "second boot: no reboot request (no marker)" [ ! -f "$T/s14/marker" ]
+
 else
-    echo "== SCENARIOS 8-13 SKIPPED: python3 / etk_dtb_mic.py / test_dtb_mic.py not available here =="
+    echo "== SCENARIOS 8-14 SKIPPED: python3 / etk_dtb_mic.py / test_dtb_mic.py not available here =="
 fi
 
 echo ""

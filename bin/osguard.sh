@@ -478,7 +478,9 @@ fi
 #   base changed / bank damaged -> re-derive from the new stock DTB (same
 #     deltas install.sh chose: --no-mic when ETK_INTERNAL_MIC=0); if every
 #     delta stands down, bank + slot hold the STOCK DTB byte-for-byte (boot
-#     safe — the UCM overlay self-gates on the booted DT). Either
+#     safe — the UCM overlay self-gates on the booted DT). A stock tree that
+#     already carries the mic (etk_dtb_mic.py `native`: ROCKNIX 20261202+) is
+#     named as such, not as a loss. Either
 #     way the bank then matches the base, so the next boot is a no-op.
 # Last line of defence: if the slot is still absent, the block is replayed
 # with the stock DTB path (never an entry naming a missing devicetree).
@@ -504,7 +506,12 @@ if grep -qs 'etk-flip2.dtb' "$HEAL/grub.block" "$FLASH/EFI/BOOT/grub.cfg" "$FLAS
         case "$D_OUT" in
             DTB_MIC_OK*) D_NOTE="re-derived for this OS ($(printf '%s' "$D_OUT" | sed -n 's/.* \(mic=[^ ]* vbus=[^ ]*\).*/\1/p'))" ;;
             *) cp "$STOCK_DTB" "$HEAL/DTB.staged" 2>/dev/null
-               D_NOTE="patcher stood down ($(printf '%s' "$D_OUT" | awk '{print $2}')) - STOCK DTB in the slot, kit deltas off" ;;
+               D_WHY=$(printf '%s' "$D_OUT" | awk '{print $2}')
+               if python3 "$DTB_TOOL" native "$STOCK_DTB" >/dev/null 2>&1; then
+                   D_NOTE="this OS's own tree carries the internal mic natively ($D_WHY) - STOCK DTB in the slot"
+               else
+                   D_NOTE="patcher stood down ($D_WHY) - STOCK DTB in the slot, kit deltas off"
+               fi ;;
         esac
         sha256sum "$HEAL/DTB.staged" 2>/dev/null | cut -d' ' -f1 > "$HEAL/DTB.staged.sha256"
         printf '%s\n' "$BASE_NOW" > "$HEAL/DTB.base.sha256"
