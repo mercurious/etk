@@ -2,7 +2,11 @@
 
 All notable changes to the ETK are documented here. This project adheres to [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [0.12.0] - unreleased — Mic Drop Edition
+
+- **The boot line names the ROCKNIX release the device runs.** `ROCKNIX-GTK 0.12.0-20261202 --
+  Mic Drop Edition -- kernel 0.7.0`: the date is the OS's own (`/etc/os-release`), no longer the
+  kernel file's, and the kit keeps it true after every ROCKNIX update.
 
 - **Flip 2 internal mic on ROCKNIX 20261202:** ROCKNIX now ships the built-in mic itself (our
   upstream fix). The installer reports `Flip 2 internal mic: native (ROCKNIX)` and removes

@@ -44,20 +44,23 @@ check(){ if [ "$2" = "$3" ]; then ok "$1"; else bad "$1 — got '$2' want '$3'";
 SEDS=$(grep -o "sed -i '[^']*' /storage/.config/system.d/etk-gtk-version.service" "$TD/install.sh" | sort -u)
 check "both deploy sites template the unit with the same expression" "$(echo "$SEDS" | wc -l | tr -d ' ')" "1"
 SEDEXPR=$(echo "$SEDS" | head -1 | sed "s/^sed -i '//; s/' \/storage.*//")
-for tok in KDATE GTKVER EDITION KVER; do
+for tok in OSDATE GTKVER EDITION KVER; do
     case "$SEDEXPR" in *"@$tok@"*) ok "install.sh templates @$tok@" ;; *) bad "install.sh templates @$tok@" ;; esac
 done
 KVER_LINE=$(grep -m1 '^ *GTK_KVER=' "$TD/install.sh" | sed 's/^ *//')
 ED_LINE=$(grep -m1 '^ *GTK_EDITION=' "$TD/install.sh" | sed 's/^ *//; s#\./bin/etk_pitstop\.py#'"$TD"'/bin/etk_pitstop.py#')
 [ -n "$KVER_LINE" ] && ok "install.sh derives GTK_KVER" || bad "install.sh derives GTK_KVER"
 [ -n "$ED_LINE" ]   && ok "install.sh derives GTK_EDITION from APP_EDITION" || bad "install.sh derives GTK_EDITION from APP_EDITION"
+# The date is the ROCKNIX release the rig runs (0.12.0), read on the rig, never the Image name's.
+grep -m1 '^ *GTK_OSDATE=' "$TD/install.sh" | grep -q '/etc/os-release' \
+    && ok "install.sh dates the line from the rig's /etc/os-release" || bad "install.sh dates the line from the rig's /etc/os-release"
 
 # --- render: template the unit as install.sh does, run its ExecStart --------------------
-render() {  # $1 edition  $2 image basename  $3 cmdline
+render() {  # $1 edition  $2 image basename  $3 cmdline  [$4 the rig's OS_VERSION, default 20261001]
     sed -i "s/^APP_EDITION = .*/APP_EDITION = \"$1\"/" "$TD/bin/etk_pitstop.py"
     grep -q '^APP_EDITION' "$TD/bin/etk_pitstop.py" || echo "APP_EDITION = \"$1\"" >> "$TD/bin/etk_pitstop.py"
     KERNEL_IMAGE="/x/$2"
-    GTK_KDATE=$(basename "$KERNEL_IMAGE" | grep -oE '[0-9]{8}' | head -1)
+    GTK_OSDATE="${4:-20261001}"
     GTK_VER=$(grep -m1 '^APP_VERSION' "$TD/bin/etk_pitstop.py" | cut -d'"' -f2)
     GTK_EDITION=""; GTK_KVER=""
     [ -n "$ED_LINE" ] && eval "$ED_LINE"
@@ -73,7 +76,7 @@ check "ABL boot names kit, date, edition, kernel" \
       "$(render 'Pitlink' KERNEL.rocknix-gtk-20261001-0.6.3 "$ABL")" \
       "ROCKNIX-GTK $(grep -m1 '^APP_VERSION' "$TD/bin/etk_pitstop.py" | cut -d'"' -f2)-20261001 -- Pitlink Edition -- kernel 0.6.3"
 check "GRUB-era boot (KERNEL.gtktest) still prints" \
-      "$(render 'Pitlink' KERNEL.rocknix-gtk-20260901-0.5.1 "BOOT_IMAGE=/KERNEL.gtktest root=LABEL=ROCKNIX" | cut -d' ' -f1-2)" \
+      "$(render 'Pitlink' KERNEL.rocknix-gtk-20260901-0.5.1 "BOOT_IMAGE=/KERNEL.gtktest root=LABEL=ROCKNIX" 20260901 | cut -d' ' -f1-2)" \
       "ROCKNIX-GTK $(grep -m1 '^APP_VERSION' "$TD/bin/etk_pitstop.py" | cut -d'"' -f2)-20260901"
 check "stock boot stays silent" "$(render 'Pitlink' KERNEL.rocknix-gtk-20261001-0.6.3 'console=ttyMSM0 root=LABEL=ROCKNIX')" ""
 check "empty edition drops the clause, keeps the kernel" \
@@ -81,6 +84,9 @@ check "empty edition drops the clause, keeps the kernel" \
       "ROCKNIX-GTK $(grep -m1 '^APP_VERSION' "$TD/bin/etk_pitstop.py" | cut -d'"' -f2)-20261001 -- kernel 0.6.3"
 check "four-component kernel generation parses" \
       "$(render '' KERNEL.rocknix-gtk-20261001-0.6.4.4 "$ABL" | sed 's/.*kernel //')" "0.6.4.4"
+check "OS update: the line names the OS the rig runs, not the kernel file's date" \
+      "$(render 'Mic Drop' KERNEL.rocknix-gtk-20261101-0.7.0 "$ABL" 20261202)" \
+      "ROCKNIX-GTK $(grep -m1 '^APP_VERSION' "$TD/bin/etk_pitstop.py" | cut -d'"' -f2)-20261202 -- Mic Drop Edition -- kernel 0.7.0"
 render 'Pitlink' KERNEL.rocknix-gtk-20261001-0.6.3 "$ABL" >/dev/null
 if grep -q '@[A-Z]*@' "$TD/unit"; then bad "no placeholder survives templating ($(grep -o '@[A-Z]*@' "$TD/unit" | tr '\n' ' '))"; else ok "no placeholder survives templating"; fi
 if LC_ALL=C grep -q '[^ -~]' <(grep '^ExecStart' "$TD/unit.tmpl"); then bad "ExecStart is ASCII (fbcon console)"; else ok "ExecStart is ASCII (fbcon console)"; fi
@@ -92,7 +98,7 @@ if LC_ALL=C grep -q '[^ -~]' <(grep '^ExecStart' "$TD/unit.tmpl"); then bad "Exe
 # markers and run against the same fakes, so lane and install.sh must agree or this FAILS.
 LANE=os-install/build/build_gtk_image_v2.sh
 if [ -n "$REV" ]; then git show "$REV:$LANE" > "$TD/lane.sh" 2>/dev/null || : > "$TD/lane.sh"; else cp "$LANE" "$TD/lane.sh"; fi
-lane_render() {  # $1 edition  $2 image basename  -> prints the line the card's console would show
+lane_render() {  # $1 edition  $2 image basename  [$3 base image date, default 20261001] -> the card's console line
     rm -rf "$TD/lane"; mkdir -p "$TD/lane/.seed_config/system.d/multi-user.target.wants" "$TD/lane/repo/bin" "$TD/lane/repo/config"
     cp "$TD/unit.tmpl" "$TD/lane/repo/config/etk-gtk-version.service"
     printf 'ExecStart=/bin/sh -c "echo STALE-SNAPSHOT"\n' > "$TD/lane/.seed_config/system.d/etk-gtk-version.service"
@@ -113,7 +119,7 @@ lane_render() {  # $1 edition  $2 image basename  -> prints the line the card's 
     local block; block=$(sed -n '/# --- seed boot-identity render (begin) ---/,/# --- seed boot-identity render (end) ---/p' "$TD/lane.sh")
     [ -n "$block" ] || block=$(sed -n '/^ *_GV=\$(grep -m1/,/^ *done$/p' "$TD/lane.sh")   # pre-marker lane: its own two-term render
     [ -n "$block" ] || { echo "NO-LANE-RENDER-BLOCK"; return; }
-    ( ER="$TD/lane"; REPO="$TD/lane/repo"; KERNEL="/x/$2"; die(){ echo "LANE-DIE: $*" >&2; exit 1; }; eval "$block" ) > "$TD/lane.out" 2>&1
+    ( ER="$TD/lane"; REPO="$TD/lane/repo"; KERNEL="/x/$2"; BASE_GZ="/work/ROCKNIX-SM8250.aarch64-${3:-20261001}.img.gz"; die(){ echo "LANE-DIE: $*" >&2; exit 1; }; eval "$block" ) > "$TD/lane.out" 2>&1
     echo "$ABL" > "$TD/cmdline"
     local cmd; cmd=$(grep '^ExecStart=' "$TD/lane/.seed_config/system.d/etk-gtk-version.service" | sed "s#^ExecStart=##; s#/proc/cmdline#$TD/cmdline#")
     eval "$cmd"
@@ -123,6 +129,9 @@ check "image lane renders kit, date, edition, kernel into the card's seed unit" 
 check "image lane and install.sh print the same boot line" "$(lane_render 'Pitlink' KERNEL.rocknix-gtk-20261001-0.6.3)" "$(render 'Pitlink' KERNEL.rocknix-gtk-20261001-0.6.3 "$ABL")"
 check "image lane: empty edition drops the clause" "$(lane_render '' KERNEL.rocknix-gtk-20261001-0.6.4)" \
       "ROCKNIX-GTK $(grep -m1 '^APP_VERSION' "$TD/bin/etk_pitstop.py" | cut -d'"' -f2)-20261001 -- kernel 0.6.4"
+check "image lane: the card names its base image's ROCKNIX release, not the kernel file's" \
+      "$(lane_render 'Mic Drop' KERNEL.rocknix-gtk-20261101-0.7.0 20261202)" \
+      "ROCKNIX-GTK $(grep -m1 '^APP_VERSION' "$TD/bin/etk_pitstop.py" | cut -d'"' -f2)-20261202 -- Mic Drop Edition -- kernel 0.7.0"
 lane_render 'Pitlink' KERNEL.rocknix-gtk-20261001-0.6.3 >/dev/null
 LEFT=$(grep -o '@[A-Z]*@' "$TD/lane/.seed_config/system.d/etk-gtk-version.service" 2>/dev/null | sort -u | tr '\n' ' ')
 [ -z "$LEFT" ] && ok "no placeholder survives the image lane" || bad "no placeholder survives the image lane (card would print: $LEFT)"

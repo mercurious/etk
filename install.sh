@@ -2024,7 +2024,10 @@ K_CHAIN=$(ssh $RIG_SSH 'if [ -d /flash/loader/entries ] && [ "$(head -c 2 /flash
 K_CHAIN="${K_CHAIN:-unknown}"
 # --- GTK boot-identity line (every branch; the unit gates on the live cmdline's keepalive) ---
 gtk_identity_line() {
-    GTK_KDATE=$(basename "$KERNEL_IMAGE" | grep -oE '[0-9]{8}' | head -1)
+    # The date is the ROCKNIX release the rig RUNS (0.12.0): the kernel file's date stayed
+    # 20261101 on a rig that took the 20261202 update (car12, 2026-12-02), so the line named
+    # an OS the rig no longer ran. osguard re-derives it from the same file every boot.
+    GTK_OSDATE=$(ssh $RIG_SSH "sed -n 's/^OS_VERSION=\"*\([0-9]\{8\}\).*/\1/p' /etc/os-release" 2>/dev/null | head -1)
     GTK_VER=$(grep -m1 '^APP_VERSION' ./bin/etk_pitstop.py | cut -d'"' -f2)
     # Edition name + kernel generation (0.10.0): the boot line names the whole certified
     # stack, not just the kit version. APP_EDITION is the single source (beside APP_VERSION);
@@ -2032,9 +2035,9 @@ gtk_identity_line() {
     # (KERNEL.rocknix-gtk-20261001-0.6.3 -> 0.6.3).
     GTK_EDITION=$(grep -m1 '^APP_EDITION' ./bin/etk_pitstop.py | cut -d'"' -f2)
     GTK_KVER=$(basename "$KERNEL_IMAGE" | sed -n 's/.*-[0-9]\{8\}-\([0-9.]*\)$/\1/p')
-    tui_log "Deploying GTK boot-identity line (${GTK_VER:-dev}-${GTK_KDATE:-dev}${GTK_EDITION:+ $GTK_EDITION Edition} kernel ${GTK_KVER:-dev})"
+    tui_log "Deploying GTK boot-identity line (${GTK_VER:-dev}-${GTK_OSDATE:-dev}${GTK_EDITION:+ $GTK_EDITION Edition} kernel ${GTK_KVER:-dev})"
     scp -q ./config/etk-gtk-version.service "$RIG_SSH:/storage/.config/system.d/etk-gtk-version.service" 2>/dev/null
-    ssh $RIG_SSH "sed -i 's/@KDATE@/${GTK_KDATE:-dev}/; s/@GTKVER@/${GTK_VER:-dev}/; s/@EDITION@/${GTK_EDITION:+ -- $GTK_EDITION Edition}/; s/@KVER@/${GTK_KVER:-dev}/' /storage/.config/system.d/etk-gtk-version.service 2>/dev/null; mkdir -p /storage/.config/system.d/basic.target.wants; ln -sf /storage/.config/system.d/etk-gtk-version.service /storage/.config/system.d/basic.target.wants/etk-gtk-version.service" 2>/dev/null
+    ssh $RIG_SSH "sed -i 's/@OSDATE@/${GTK_OSDATE:-dev}/; s/@GTKVER@/${GTK_VER:-dev}/; s/@EDITION@/${GTK_EDITION:+ -- $GTK_EDITION Edition}/; s/@KVER@/${GTK_KVER:-dev}/' /storage/.config/system.d/etk-gtk-version.service 2>/dev/null; mkdir -p /storage/.config/system.d/basic.target.wants; ln -sf /storage/.config/system.d/etk-gtk-version.service /storage/.config/system.d/basic.target.wants/etk-gtk-version.service" 2>/dev/null
 }
 # >>> release kernel
 # THE ONE-LINER'S KERNEL (0.11.0). get-etk.sh brings a checkout, not a kernel, and a default
@@ -2752,22 +2755,12 @@ KERNELREMOTE
         # prints "ROCKNIX-GTK <ver>-<date>" to the boot console right after the
         # stock show-version.service — via ETK's /storage/.config/system.d/
         # vector, enabled into basic.target. It self-gates on the live cmdline
-        # (silent on a stock-kernel boot). Date is derived from the Image name;
-        # version comes from bin/etk_pitstop.py's APP_VERSION — the tag-aligned
-        # single source. It used to be a hardcoded "0.7.0" in the unit while only
-        # the date templated, so every boot from 0.7.0 on announced the wrong
-        # edition. Both fields are placeholders now; never hand-write either.
-        GTK_KDATE=$(basename "$KERNEL_IMAGE" | grep -oE '[0-9]{8}' | head -1)
-        GTK_VER=$(grep -m1 '^APP_VERSION' ./bin/etk_pitstop.py | cut -d'"' -f2)
-        # Edition name + kernel generation (0.10.0): the boot line names the whole
-        # certified stack, not just the kit version -- APP_EDITION is the single
-        # source (beside APP_VERSION); the kernel generation is read off the Image
-        # name after its date (KERNEL.rocknix-gtk-20261001-0.6.3 -> 0.6.3).
-        GTK_EDITION=$(grep -m1 '^APP_EDITION' ./bin/etk_pitstop.py | cut -d'"' -f2)
-        GTK_KVER=$(basename "$KERNEL_IMAGE" | sed -n 's/.*-[0-9]\{8\}-\([0-9.]*\)$/\1/p')
-        tui_log "Deploying GTK boot-identity line (${GTK_VER:-dev}-${GTK_KDATE:-dev}${GTK_EDITION:+ $GTK_EDITION Edition} kernel ${GTK_KVER:-dev})"
-        scp -q ./config/etk-gtk-version.service "$RIG_SSH:/storage/.config/system.d/etk-gtk-version.service" 2>/dev/null
-        ssh $RIG_SSH "sed -i 's/@KDATE@/${GTK_KDATE:-dev}/; s/@GTKVER@/${GTK_VER:-dev}/; s/@EDITION@/${GTK_EDITION:+ -- $GTK_EDITION Edition}/; s/@KVER@/${GTK_KVER:-dev}/' /storage/.config/system.d/etk-gtk-version.service 2>/dev/null; mkdir -p /storage/.config/system.d/basic.target.wants; ln -sf /storage/.config/system.d/etk-gtk-version.service /storage/.config/system.d/basic.target.wants/etk-gtk-version.service" 2>/dev/null
+        # (silent on a stock-kernel boot). gtk_identity_line (above) renders it: the
+        # date is the OS the rig runs, the version bin/etk_pitstop.py's APP_VERSION —
+        # the tag-aligned single source. It used to be a hardcoded "0.7.0" in the unit
+        # while only the date templated, so every boot from 0.7.0 on announced the
+        # wrong edition. Every field is a placeholder now; never hand-write one.
+        gtk_identity_line
     else
         say "${Y}[ETK]${N} Custom kernel deploy FAILED: $(echo "$K_OUT" | grep -m1 KERNEL_FAIL || echo "$K_OUT" | tail -1)"
     fi

@@ -90,7 +90,7 @@ osfiles() { (cd "$F" && sha256sum KERNEL loader/entries/rocknix.conf dtbs/$V dtb
 run_guard() {   # <run_rel> [args] ; sets RC
     ETK_OS_GUARD=1 OSG_FLASH="$F" OSG_MOD_BASE="$U/modules" OSG_RUN_REL="$1" OSG_HEAL="$H" \
     OSG_DT="$U/dt" OSG_NO_REMOUNT=1 OSG_MARKER="$U/marker" OSG_BACKUP_DIR="$U" \
-    OSG_GRUBENV_LIST="" OSG_CMDLINE="$U/proc/cmdline" OSG_BLS_DEPLOY="$DEPLOY" OSG_ID_UNIT="$U/id.service" \
+    OSG_GRUBENV_LIST="" OSG_CMDLINE="$U/proc/cmdline" OSG_BLS_DEPLOY="$DEPLOY" OSG_ID_UNIT="$U/id.service" OSG_OS_RELEASE="$U/os-release" \
     TRIPWIRE_LOG="$U/trip.log" sh "$GUARD" "${@:2}" > "$U/guard.out" 2>&1
     RC=$?
 }
@@ -394,6 +394,7 @@ echo "== osguard: the boot identity line after a couch update =="
 mk_id() {   # the unit as install.sh left it, the kit as the update left it
     printf 'ExecStart=/bin/sh -c '"'"'grep -qE "KERNEL[.]gtktest|msm[.]context_keepalive=1" /proc/cmdline && echo "%s" || true'"'"'\nDescription=ROCKNIX-GTK Edition\n' "$1" > "$U/id.service"
     printf 'APP_VERSION = "%s"\nAPP_EDITION = "%s"   # note\n' "$2" "$3" > "$U/etk/bin/etk_pitstop.py"
+    printf 'NAME="ROCKNIX"\nOS_VERSION="%s"\nOS_BUILD="official"\n' "${4:-20261101}" > "$U/os-release"
 }
 OLD='ROCKNIX-GTK 0.10.1-20261101 -- 120Hz Edition -- kernel 0.7.0'; NEW='ROCKNIX-GTK 0.11.0-20261101 -- OpenABL Edition -- kernel 0.7.0'
 deployed; mk_id "$OLD" 0.11.0 OpenABL; run_guard 7.2.0 --check
@@ -413,6 +414,12 @@ deployed; mk_id "$OLD" 0.11.0 OpenABL; rm -f "$H/KERNEL.staged.name"; run_guard 
 inlog "$OLD" "$U/id.service" "identity: no kernel name, no guess"
 deployed; rm -f "$U/id.service"; run_guard 7.2.0
 [ -e "$U/id.service" ] && bad "identity: never creates the unit" || ok "identity: never creates the unit"
+# The date is the OS the rig RUNS, not the kernel file's (car12 2026-12-02: the 20261202 update
+# left KERNEL.rocknix-gtk-20261101-0.7.0 in place and the line kept naming 20261101).
+deployed; mk_id "$NEW" 0.12.0 "Mic Drop" 20261202; run_guard 7.2.0
+inlog 'echo "ROCKNIX-GTK 0.12.0-20261202 -- Mic Drop Edition -- kernel 0.7.0"' "$U/id.service" "identity: the date follows the OS update, not the kernel file"
+deployed; mk_id "$OLD" 0.12.0 "Mic Drop"; rm -f "$U/os-release"; run_guard 7.2.0
+inlog "$OLD" "$U/id.service" "identity: no os-release, no guess"
 
 echo "== osguard: a couch update reached a rig still on the ABL chain =="
 mk_unit; rm -rf "$F/loader"; { printf 'ANDROID!'; head -c 64 /dev/zero; } > "$F/KERNEL"; S0=$(snap)

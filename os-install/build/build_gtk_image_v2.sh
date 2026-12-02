@@ -179,11 +179,12 @@ if [ "$SEED_ON" = 1 ]; then
   # --- seed boot-identity render (begin) ---
   _GV=$(grep -m1 '^APP_VERSION' "$REPO/bin/etk_pitstop.py" | cut -d'"' -f2)
   _GE=$(grep -m1 '^APP_EDITION' "$REPO/bin/etk_pitstop.py" | cut -d'"' -f2)
-  _GD=$(basename "$KERNEL" | grep -oE '[0-9]{8}' | head -1)
+  # @OSDATE@ = the ROCKNIX release this card boots: the base image's own date (0.12.0).
+  _GD=$(basename "$BASE_GZ" | grep -oE '[0-9]{8}' | head -1)
   _GK=$(basename "$KERNEL" | sed -n 's/.*-[0-9]\{8\}-\([0-9.]*\)$/\1/p')
   for _t in "$ER/.seed_config/system.d/etk-gtk-version.service"; do
     [ -f "$_t" ] || continue
-    sed -e "s/@GTKVER@/${_GV:-dev}/" -e "s/@KDATE@/${_GD:-dev}/" \
+    sed -e "s/@GTKVER@/${_GV:-dev}/" -e "s/@OSDATE@/${_GD:-dev}/" \
         -e "s/@EDITION@/${_GE:+ -- $_GE Edition}/" -e "s/@KVER@/${_GK:-dev}/" \
         "$REPO/config/etk-gtk-version.service" > "$_t"
     _left=$(grep -o '@[A-Z]*@' "$_t" | sort -u | tr '\n' ' ')

@@ -42,7 +42,7 @@
 #          --dry-run = print planned actions, no writes
 # Kill-switch: ETK_OS_GUARD=0 in etk.conf.
 # Test seams (tools/test_osguard.sh): OSG_FLASH, OSG_MOD_BASE, OSG_RUN_REL,
-#   OSG_HEAL, OSG_DT, OSG_GRUBENV_LIST, OSG_CMDLINE, OSG_BLS_DEPLOY — every probe overridable so the
+#   OSG_HEAL, OSG_DT, OSG_GRUBENV_LIST, OSG_CMDLINE, OSG_BLS_DEPLOY, OSG_OS_RELEASE — every probe overridable so the
 #   discrimination fixtures can replay the real incident end to end.
 # ============================================================
 
@@ -148,8 +148,9 @@ fi
 # THE BOOT IDENTITY LINE. install.sh and the image lane render it into a unit; a couch update
 # runs the OLD kit's Pitstop and re-renders nothing, so the line kept the previous version and
 # edition (car12, 0.10.1 -> 0.11.0, 2026-11-01). This script is replaced by that update and
-# runs every boot, so it keeps the rendered text true, from the kit's own version and the
-# bundle's kernel name. It takes effect on the next boot.
+# runs every boot, so it keeps the rendered text true, from the kit's own version, the OS the
+# rig runs (/etc/os-release: an OS update moves it while the kernel file keeps its date --
+# car12 20261101 -> 20261202, 2026-12-02) and the bundle's kernel name. Next boot on.
 sync_identity() {
     ID_UNIT="${OSG_ID_UNIT:-/storage/.config/system.d/etk-gtk-version.service}"
     ID_APP="$ETK_ROOT/bin/etk_pitstop.py"
@@ -158,7 +159,7 @@ sync_identity() {
     grep -q 'echo "ROCKNIX-GTK ' "$ID_UNIT" || return 0
     ID_VER=$(sed -n 's/^APP_VERSION = "\([^"]*\)".*/\1/p' "$ID_APP" | head -n1)
     ID_ED=$(sed -n 's/^APP_EDITION = "\([^"]*\)".*/\1/p' "$ID_APP" | head -n1)
-    ID_DATE=$(printf '%s' "$ID_NAME" | grep -oE '[0-9]{8}' | head -n1)
+    ID_DATE=$(sed -n 's/^OS_VERSION="*\([0-9]\{8\}\).*/\1/p' "${OSG_OS_RELEASE:-/etc/os-release}" 2>/dev/null | head -n1)
     ID_KVER=$(printf '%s' "$ID_NAME" | sed -n 's/.*-[0-9]\{8\}-\([0-9.]*\)$/\1/p')
     [ -n "$ID_VER" ] && [ -n "$ID_DATE" ] && [ -n "$ID_KVER" ] || return 0
     ID_LINE="ROCKNIX-GTK $ID_VER-$ID_DATE${ID_ED:+ -- $ID_ED Edition} -- kernel $ID_KVER"
