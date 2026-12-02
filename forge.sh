@@ -342,15 +342,16 @@ CERT_TNAME=$(_manifest_asset turnip)
 # expects so the lane can refuse a node whose checkout drifted.
 CERT_VER=$(grep -m1 '^APP_VERSION' "$REPO_ROOT/bin/etk_pitstop.py" | cut -d'"' -f2)
 CERT_HEAD=$(git -C "$REPO_ROOT" rev-parse --short HEAD 2>/dev/null || echo "")
-# THE CARD SHIPS THE WHOLE CATALOG. install.sh's CERTIFIED_BUILDS is cumulative
-# so the operator can downgrade from the DRIVER tab, but the image used to bake
-# only the default — a flashed card offered a one-entry chooser with no
+# THE CARD SHIPS THE WHOLE DRIVER CATALOG. install.sh's DRIVER_CATALOG is the
+# shipped pair [stable default, dev arm] the operator picks between in the DRIVER
+# tab, but the image used to bake only the default — a flashed card offered a
+# one-entry chooser with no
 # downgrade and no pre-release arm (found on a cold card, 2026-08-10). Pair each
 # certified driver with its driver_sha() pin and hand the lot to the lane, which
 # verifies every one before baking. Derived from install.sh, never re-listed
 # here: two lists of drivers is how they drift.
 CERT_TCAT=$(awk '
-    /^CERTIFIED_BUILDS="/ { gsub(/^CERTIFIED_BUILDS="|"$/,""); n=split($0,a," "); next }
+    /^DRIVER_CATALOG="/ { gsub(/^DRIVER_CATALOG="|"$/,""); n=split($0,a," "); next }
     /^    etk_turnip_.*\) echo "/ {
         name=$1; sub(/\)$/,"",name)
         match($0, /"[0-9a-f]{64}"/); sha=substr($0,RSTART+1,64); m[name]=sha
@@ -362,6 +363,10 @@ CERT_KSHA=$(_manifest_sha kernel)
 # its re-stage on this (bin/osguard.sh); the recipe refuses an ABL base without it.
 CERT_KREL=$(sed -n '/"kernel": {/,/}/p' "$REPO_ROOT/config/gtk_stack.json" | sed -n 's/.*"kernel_release": "\([^"]*\)".*/\1/p' | head -1)
 CERT_ASHA=$(_manifest_sha rpcs3)
+# The published core catalog (install.sh CORE_CATALOG: the default + the previous
+# release's core). Every entry is a release asset pinned by core_sha(), so a local
+# mint under any of those names replaces published bytes — refused below like the CERT.
+CERT_CCAT=$(sed -n 's/^CORE_CATALOG="\(.*\)"$/\1/p' "$REPO_ROOT/install.sh" | head -1)
 CERT_TSHA=$(_manifest_sha turnip)
 # A LOCAL NODE NEVER MINTS OVER A PINNED NAME. stage_artifact replaces the file at that name
 # and the rig's pins are shas: same name, different bytes (kernel and Mesa are not reproducible
@@ -371,7 +376,8 @@ CERT_TSHA=$(_manifest_sha turnip)
 if [ "$MODE" = local ]; then
     _pinned=""
     lane_selected kernel && [ "$KNAME" = "$CERT_KNAME" ] && _pinned="$_pinned $KNAME"
-    lane_selected rpcs3 && [ "$FORGE_RPCS3_ARTIFACT" = "$CERT_ANAME" ] && _pinned="$_pinned $FORGE_RPCS3_ARTIFACT"
+    lane_selected rpcs3 && case " $CERT_ANAME $CERT_CCAT " in *" $FORGE_RPCS3_ARTIFACT "*) true ;; *) false ;; esac \
+        && _pinned="$_pinned $FORGE_RPCS3_ARTIFACT"
     if lane_selected turnip; then
         for _v in $FORGE_TURNIP_VERS; do
             _t="etk_turnip_rocknix_${_v}_gtk_${FORGE_TURNIP_GTKVER}.so"

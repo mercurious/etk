@@ -115,6 +115,8 @@ drivers/android/
 # ignored above; these ride along with them.
 drivers/*.sha256
 drivers/*.prev
+# Retired builds (outside install.sh's drivers/*.so glob) and their sidecars.
+drivers/retired/
 *.forge-tmp
 
 # Private dossiers repo, nested inside this public one. It has its own git

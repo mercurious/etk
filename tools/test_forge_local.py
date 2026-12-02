@@ -6,7 +6,7 @@ on purpose, so it runs on macOS too (that harness's build polling needs a Linux 
 
   [NODE]   --local (or FORGE_HOST=<the local node>) reaches only the local node, whatever
            FORGE_HOST says; the chiaki/wl-mirror stagers build on it too
-  [PIN]    a kernel, core or Turnip name the release pins is refused before any ssh; a new name
+  [PIN]    a kernel, catalog core or catalog Turnip name the release pins is refused before any ssh; a new name
            passes; a cloud run is not gated
   [HUNT]   --hunt still refuses --local
 
@@ -76,15 +76,24 @@ class PinTests(LocalNode):
     def test_certified_kernel(self):
         self.refused("kernel")
 
-    def test_certified_core(self):
+    def test_default_core(self):
         conf = os.path.join(self.repo, "etk.conf")
         self.write(conf, open(conf).read().replace("rpcs3-etk_gtk-edition-test_linux_aarch64.AppImage",
                                                    self.stack["rpcs3"]["asset"]))
         self.refused("rpcs3")
 
     def test_every_catalog_turnip(self):
-        self.refused("turnip", FORGE_TURNIP_VERS="26.2.1", FORGE_TURNIP_GTKVER="0.7")
+        self.refused("turnip", FORGE_TURNIP_VERS="26.3.0-devel-20260902-c0682c5", FORGE_TURNIP_GTKVER="0.7")
         self.refused("turnip", FORGE_TURNIP_VERS="99.0 26.2.2", FORGE_TURNIP_GTKVER="0.7")
+
+    def test_every_catalog_core(self):
+        # the previous release's core ships too (install.sh CORE_CATALOG), so its name is pinned
+        prev = h.sh("sed", "-n", 's/^CORE_CATALOG="[^ ]* \\([^ "]*\\).*"$/\\1/p',
+                    os.path.join(self.repo, "install.sh")).strip()
+        self.assertTrue(prev, "install.sh CORE_CATALOG names a second core")
+        conf = os.path.join(self.repo, "etk.conf")
+        self.write(conf, open(conf).read().replace("rpcs3-etk_gtk-edition-test_linux_aarch64.AppImage", prev))
+        self.refused("rpcs3")
 
     def test_a_new_name_passes_the_gate(self):
         for lane, env in (("kernel", {"FORGE_KERNEL_VER": "0.6.4.9"}),

@@ -57,7 +57,7 @@ _verify rpcs3  "$A" "${ASHA:-}"
 _verify turnip "$T" "${TSHA:-}"
 
 # THE WHOLE CATALOG GETS BAKED, SO THE WHOLE CATALOG GETS VERIFIED.
-# TCAT is "name:sha name:sha ..." for every CERTIFIED_BUILDS driver. The card's
+# TCAT is "name:sha name:sha ..." for every DRIVER_CATALOG driver. The card's
 # DRIVER tab enumerates what lands in $SEED/turnip/drivers, so shipping only the
 # default left a flashed card with a one-entry chooser — no downgrade path, no
 # pre-release arm. Each driver is checked here because the manifest pins only

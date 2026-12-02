@@ -23,7 +23,7 @@ set -eu
 # file exists or is the shipping one; that check is now in the gate too.
 BASE_GZ="${BASE_GZ:-/work/ROCKNIX-SM8250.aarch64-20261101.img.gz}"
 KERNEL="${KERNEL:-/rocknix-gtk/artifacts/KERNEL.rocknix-gtk-20261101-0.7.0}"
-APPIMAGE="${APPIMAGE:-/etk/emulators/rpcs3-etk_gtk-edition-0.10.1_armsx3-8290349e5_linux_aarch64.AppImage}"
+APPIMAGE="${APPIMAGE:-/etk/emulators/rpcs3-etk_gtk-edition-0.12.0_rpcs3-fecb84e14_linux_aarch64.AppImage}"
 TURNIP_SO="${TURNIP_SO:-/etk/drivers/etk_turnip_rocknix_26.2.2_gtk_0.7.so}"
 REPO="${REPO:-/etk}"
 HOOK_SCRIPT="${HOOK_SCRIPT:-}"              # optional: bake /flash/mount-storage.sh (hostless hook)
@@ -151,7 +151,16 @@ if [ -n "$SEED_CONFIG" ]; then
   echo "   staged a PRE-RENDERED seed from $SEED_CONFIG (legacy path; the kit's units are whatever that snapshot holds)"
 elif [ "$SEED_GEN" = 1 ]; then
   [ -f "$REPO/os-install/build/gen_seed.sh" ] || die "missing $REPO/os-install/build/gen_seed.sh (the seed generator)"
-  bash "$REPO/os-install/build/gen_seed.sh" --repo "$REPO" --out "$ER/.seed_config" || die "gen_seed.sh failed -- no seed, no card"
+  # The base's own Flip 2 DTBs decide the mic trio (gen_seed.sh --base-dtb): a base that
+  # already carries the mic (ROCKNIX 20261202+) seeds no trio, as STEP 6.76 retires it.
+  # OpenABL keeps them in ::/dtbs, grub-era at $FLIP2_DTB; an ABL base (in the boot.img) passes none.
+  BASE_DTB_ARGS=()
+  for _d in ::/dtbs/sm8250-retroidpocket-flip2.dtb ::/dtbs/sm8250-retroidpocket-flip2-visionox.dtb "::$FLIP2_DTB"; do
+    _f="/tmp/base_$(basename "$_d")"; rm -f "$_f"
+    if MC "$_d" "$_f"; then BASE_DTB_ARGS+=(--base-dtb "$_f"); fi
+  done
+  bash "$REPO/os-install/build/gen_seed.sh" --repo "$REPO" --out "$ER/.seed_config" ${BASE_DTB_ARGS[@]+"${BASE_DTB_ARGS[@]}"} \
+    || die "gen_seed.sh failed -- no seed, no card"
   SEED_ON=1
 fi
 if [ "$SEED_ON" = 1 ]; then
@@ -251,7 +260,7 @@ cp "$APPIMAGE" "$SEED/rpcs3/rpcs3-sa.custom"; chmod 755 "$SEED/rpcs3/rpcs3-sa.cu
 # = /storage/turnip/drivers). This used to copy exactly ONE .so — TURNIP_SO — so a
 # flashed card offered a chooser with a single entry: no downgrade, and the
 # pre-release arm absent entirely. A host install never showed it, because
-# install.sh STEP 6.5 fetches every CERTIFIED_BUILDS driver to the rig; only the
+# install.sh STEP 6.5 fetches every DRIVER_CATALOG driver to the rig; only the
 # hostless card was crippled, and only the operator flashing one would ever see it
 # (found exactly that way, 2026-08-10).
 # TURNIP_CATALOG = space-separated PATHS; TURNIP_SO stays the SELECTED default and
@@ -294,8 +303,8 @@ fi
 echo "   seed: $(du -sh "$SEED" | cut -f1)  (NO /storage/.config)"
 
 # SIZE THE FILESYSTEM FROM THE SEED, NOT FROM A CONSTANT (2026-09-03). The
-# Turnip catalog is CUMULATIVE (§C.4) and the whole catalog rides the card, so
-# the seed grows every cut: 7 drivers fit the 256 MiB fixed size at 0.8.7,
+# Turnip catalog was CUMULATIVE until 2026-12-02 (two drivers since, §C.4) and the
+# whole catalog rides the card, so the seed grew every cut: 7 drivers fit the 256 MiB fixed size at 0.8.7,
 # the 9-driver 0.9.0 seed (229M) did not — mke2fs -d died populating the last
 # driver and the lane failed after every input had verified. STORAGE_MIB is now
 # a floor/override; the real size is seed + 25% + 64 MiB (journal, inode

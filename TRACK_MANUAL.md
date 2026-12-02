@@ -27,10 +27,10 @@ person using it.
 
 | The operator is… | Surface they touch | What must be true |
 |---|---|---|
-| trying a new **Turnip** as Mesa ships it | Pitstop **DRIVER** tab | catalog is CUMULATIVE **and present on the device** — installed rig *and* flashed card; cold boot to load; `loaded` is boot-stamped ground truth, `selected` is only intent |
+| trying a new **Turnip** as Mesa ships it | Pitstop **DRIVER** tab | catalog = the release's TWO drivers (stable default + dev arm, 2026-12-02) + stock **and present on the device** — installed rig *and* flashed card; cold boot to load; `loaded` is boot-stamped ground truth, `selected` is only intent (a retired pick reads and binds `stock`) |
 | **minting without the cloud** — the local node (`etk-local`: a Lima VM under macOS, or the M1 Max itself under Asahi with rootless podman behind a `docker` shim, §A.1) | `FORGE_HOST=etk-local tools/forge/provision_node.sh check` (a lane is ready when its row reads READY) · `tools/forge/local_node.sh status` · `./forge.sh --local <lanes>` · `state/forge/status.tsv` | every row READY after `up` + `checkouts seed inputs`; a run's ssh reaches only `etk-local`; a pinned kernel, core or Turnip name is refused before any ssh (a local mint takes a NEW name); hunts stay on etk-cloud (`--hunt` refuses `--local`) |
-| **A/B-ing an emulator core** | **TUNING → CORE** | up to three cores staged (operator 2026-11-03), never published; a per-title pin is never pruned |
-| **certifying / swapping the emulator core** | install.sh **NEXT-BOOT BIND** block (STEP 6.553) + the first post-boot ledger row's `core=` | the CERT pin resolves to a REAL source (local catalog copy or published asset — release_sanity gates it); a staging failure NEVER downgrades a staged rig; `loaded=stock` on a custom-expecting rig is a RED headline, not an OK |
+| **A/B-ing an emulator core** | **TUNING → CORE** | `default (<version>)` + the release's two cores by version (`CORE_CATALOG`: the default + the previous release's, published, 2026-12-02) + host `emulators/` extras + `stock` (ROCKNIX's own `rpcs3-sa` via the bind script's `/run/etk-rpcs3-stock` handle); a per-title pin is never pruned; a legacy `certified` pin reads as `default` |
+| **moving / swapping the default emulator core** | install.sh **NEXT-BOOT BIND** block (STEP 6.553) + the first post-boot ledger row's `core=` | `CORE_CATALOG[0]` (the default — no separate certification since 2026-12-02) resolves to a REAL source (local catalog copy or published asset — release_sanity gates it); a staging failure NEVER downgrades a staged rig; `loaded=stock` on a custom-expecting rig is a RED headline, not an OK |
 | **tuning a title** | **TUNING** | atomic write + read-back; `tune_tag` reaches the ledger, or the A/B is unattributable |
 | **racing at fixed clocks** (POWER `race` / any governor choice) | Pitstop **POWER** footer `… + games: <gov>` · `grep ps3.cpugovernor /storage/.config/system/configs/system.cfg` · DURING a game: `cat /sys/devices/system/cpu/cpufreq/policy*/scaling_governor` | the governor is judged IN THE GAME, never at boot: ROCKNIX's `runemu.sh` applies `cpugovernor` for the platform at EVERY launch (fallback `system.cpugovernor=ondemand`), after the kit. POWER hands its governor to ROCKNIX's own `ps3.cpugovernor` (Pitstop APPLY + the boot applier, via ROCKNIX's bash-only `set_setting`); uninstall `del_setting`s it. **Paid for 2026-10-11 (GT5 hunt):** every RACE game had silently run `ondemand` -- the silver cluster (CPU0's, which carries every device IRQ) DVFS'd with an RPMh bandwidth vote per step, and GT5's mid-race CPU0 hard lockup died on that path; pinned for real, GT5 raced 12.3 min (vs 4 and 8) |
 | **surviving a wedge** | `L1`+`R3` | fires INSTANTLY — no hold, no gate, no queue, ever |
@@ -721,17 +721,20 @@ Walk this list BEFORE handing the operator `./forge.sh rpcs3`:
    its header declaration. Know the sweeps' limit — they prove resolution and
    declaration, not semantics; **lld's undefined-symbol list is the only exhaustive
    check**, so a link failure names the complete remaining debt in one shot.
-5. **release_sanity enforces the CORE cap on the host catalog** — it counts
-   `emulators/*.AppImage` (non-recursive); the cap is **3** (operator 2026-11-03: a lineup
-   across lineages, and "certified" is on moratorium while upstream practice is reworked), so
-   a fresh mint over a full catalog makes four. Retire the outgoing core into `emulators/retired/` (invisible to the gate AND to install.sh's
-   staging loop; one `mv` reverses it) — **but NEVER retire the core the CERT pins
-   name.** The certified default's auto-fetch exists only after a release publishes
-   the asset; between a cert-pin bump and its release cut, the local catalog copy is
-   the ONLY source. Retiring it orphans AUTO — 2026-08-27: the next install 404'd,
+5. **release_sanity gates the CORE catalog by the list, not the folder** — install.sh
+   `CORE_CATALOG` is 1–2 AppImages, `[default, previous release's default]` (operator
+   2026-12-02; it replaced the bare count cap of 3 on `emulators/*.AppImage`), the first
+   == the manifest pin == `CERT_RPCS3` (derived from it), each pinned by `core_sha()` and
+   each with a source (staged locally or a `releases/latest` asset). Other cores in
+   `emulators/` are NOTEd as this host's own. Retire an outgoing core into
+   `emulators/retired/` (invisible to the gate AND to install.sh's staging loop; one `mv`
+   reverses it) — **but NEVER retire a core `CORE_CATALOG` names before the release that
+   publishes it is out.** The auto-fetch exists only after a release publishes the asset;
+   between a pin bump and its release cut, the local catalog copy is the ONLY source.
+   Retiring it orphans AUTO — 2026-08-27: the next install 404'd,
    deleted `rpcs3-sa.custom`, and the rig silently ran STOCK all evening (a "0.9.0.1
    Spec II regression" that dissolved once attributed). Closed the same day:
-   release_sanity FAILs a cert pin with zero sources, install.sh keeps the staged
+   release_sanity FAILs a catalog core with zero sources, install.sh keeps the staged
    custom through any staging failure, and STEP 6.553 prints the NEXT-BOOT BIND
    verdict — read it at every install; `loaded=stock` unrequested is the falsifier.
 6. **Turnip: a NAMING change must be re-proven against the lane's own gates before the
@@ -795,7 +798,7 @@ knobs, writes the handoff, verifies afterward from read-only telemetry.
   `tools/test_sd_rebind.sh` (`--rig`; `--against ac40b4a` fails). PS port runs the same bodies.
 - **The emulator lane's deploy surface is STEP 6.553 NEXT-BOOT BIND** — printed at
   every install, read from the rig AFTER the bind service restarts (truth, not
-  prediction): what `rpcs3-sa` binds next boot, which certified build, wrapper
+  prediction): what `rpcs3-sa` binds next boot, which default build, wrapper
   presence, pin count, rig-copy sha vs the staged source. RED on any stock
   resolution the operator didn't ask for. The ledger self-announces too:
   `core=stock` when the bind is stock, `core=<token>?stale` when a session never
@@ -836,7 +839,7 @@ knobs, writes the handoff, verifies afterward from read-only telemetry.
   `--against 43741cd` fails 24).
 - **Config = `etk.conf`** (gitignored; `etk.conf.example` is the template). Knobs:
   `RIG_SSH`, `ETK_BUILD_TYPE` (FULL/LITE/RAW — tier-aware: FULL→LITE kills HUD/thermal
-  daemons), `VAULT_SYNC`, `TURNIP_SO`, `KERNEL_*`, `RPCS3_APPIMAGE` (empty=certified
+  daemons), `VAULT_SYNC`, `TURNIP_SO`, `KERNEL_*`, `RPCS3_APPIMAGE` (empty=default-core
   auto-fetch / `stock` / dev path), `RPCS3_ENV_FLAGS`, `DEFAULT_MODE`, `ETK_HUD_MODE`,
   `HUD_HEADER_HOLD_S`, `ETK_DP_MIRROR` (the daemon's LIVE mode: 1 mirror · 0 record-only) / `ETK_DP_MIRROR_DAEMON` (install-time kill-switch — two knobs since 2026-10-09; `edd93d8` had put the kill-switch on the mode knob, so record-only removed the daemon it needs), `ETK_USBNET_HEAL`, `ETK_USB_NOWAKE`, `ETK_DP_AUDIO_S16`/`ETK_CAPTURE_S16`, `ETK_INTERNAL_MIC`, `ETK_ONBOARD` (the Pitlink USB daemon's `onboard` channel; on only when exactly `1`, an empty value is on) / `ETK_ONBOARD_RUNNING_FPS` (lobby-cam rate while a game runs; 0 = nothing captures) / `ETK_ONBOARD_QUALITY` (JPEG q, the car's default unless the viewer sends one) / `ETK_VPU_FW` (the iris encoder firmware unit), `BOG_PROFILE_SECS`, `PADDOCK_TOKEN`/`PADDOCK_REPO`,
   `FORGE_*`. Its comment block is the fork-build provenance changelog.
@@ -1401,20 +1404,28 @@ Full procedure: `dossiers/ReleaseRunbook.md`. The order of operations:
 4. **Publishing is the third bytes-to-atoms threshold (§1.1)** — the operator cuts the
    tag, creates the release, uploads the assets.
 
-**Two catalogs, two opposite rules:** TURNIP is **CUMULATIVE** — each cut adds, nothing is
-removed, every listed driver ships as a release asset (a dropped asset is unfetchable for
-every fresh install), `CERTIFIED_BUILDS[0]` = certified default = the manifest's pin.
+**Two catalogs, one rule (operator, 2026-12-02 — fewer distributed binaries):** each
+release ships `[default, one more]` per catalog, plus STOCK (ROCKNIX's own, never
+distributed); older builds stay downloadable from the older releases that carried them.
+TURNIP = exactly two drivers, `[default stable, latest dev]`: `DRIVER_CATALOG[0]` =
+the default = the manifest's pin; the second is the dev arm (a `-rc/-devel/-beta/-alpha`
+build or a newer Mesa minor series). Both ship as release assets (a dropped asset is
+unfetchable for every fresh install).
 Devel builds name their base as `26.X.0-devel-YYYYMMDD-<sha>` (date first so the DRIVER
 tab's lexical sort is chronological; sha for exact rebuild) — the trailing `gtk_0.N` is the
 fork GEAR-SERIES generation and never bumps for a base re-pin (`drivers/README.md` Naming;
 `-e40d93a` is the one grandfathered sha-only name).
-RPCS3 CORES are the opposite — **capped at TWO shipping builds, never published** (A/B
-tooling, not a distribution channel); `rpcs3-EXP-*` probes are campaign-transient,
-exempt from the cap and loudly NOTEd by the gate — retire them when the campaign ends. Changing the driver pair means changing **FIVE places** (they had
-drifted for two releases): `install.sh CERTIFIED_BUILDS` · `install.sh driver_sha()` ·
-`config/gtk_stack.json` · the image-build default · the PowerShell `$certified` block
+RPCS3 CORES = install.sh `CORE_CATALOG`, `[default, previous release's default]` (kept for
+regression tests), both published, both fetched by install.sh STEP 6.552; its first entry IS
+the default (no separate certified pin since 2026-12-02). `rpcs3-EXP-*` probes are campaign-transient, never in the list, and loudly
+NOTEd by the gate — retire them when the campaign ends. Changing the driver pair means changing **FIVE places** (they had
+drifted for two releases): `install.sh DRIVER_CATALOG` · `install.sh driver_sha()` ·
+`config/gtk_stack.json` · the image-build default · the PowerShell `$driverCatalog` block
 (**generate it, never sed it** — a hand-edit leaves the old sha attached and fails every
-Windows fetch). `release_sanity.sh` gates all five. **The card bakes the WHOLE catalog**,
+Windows fetch). The core pair the same way: `CORE_CATALOG` · `core_sha()` · the manifest ·
+the image-build `APPIMAGE` default · the PowerShell `$defaultRpcs3` pair (the port fetches the
+default only). `release_sanity.sh` gates them all; `release_v<ver>/draft.sh` uploads exactly
+these lists. **The card bakes the WHOLE driver catalog** (one core: the default),
 and any catalog change requires an image rebuild.
 
 ---

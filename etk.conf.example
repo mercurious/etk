@@ -60,13 +60,14 @@ ETK_CHIAKI="1"
 #
 # The host drivers/ folder IS the catalog: drop a ROCKNIX glibc/msm .so in and
 # install.sh stages it — no allowlist, no sha to register. The on-rig catalog
-# MIRRORS drivers/, so deleting a build locally also retires it from the rig
-# (the current DRIVER-tab selection is never pruned out from under you).
+# MIRRORS drivers/, so moving a build out (to drivers/retired/) also retires it
+# from the rig; a rig whose selection was retired binds stock until you re-pick.
 # Builds come from scripts/build_rocknix.sh or the etk-turnip-gtk fork.
 #
 # A fresh clone has an empty drivers/ (it's gitignored), so a normal install
-# fetches the proven fork from the latest GitHub release — sha256-verified — and
-# the catalog is "stock + the proven fork" as before. Local builds simply add to it.
+# fetches the release's TWO drivers — the stable default and the
+# latest dev build — sha256-verified, and the catalog is "stock + those two".
+# Older drivers stay downloadable from older releases; local builds add to it.
 #
 # Every session's ledger row records which build actually ran (tune_tag carries a
 # build= prefix read from /storage/turnip/loaded), so etk_dyno scores each driver
@@ -113,7 +114,7 @@ KERNEL_DEPLOY_MODE="default"
 # /usr/lib driver — ETK bind-mounts its build over it on every boot (stock is
 # never modified; unbinding always recovers it). No configuration needed:
 #   RPCS3_APPIMAGE=""            -> AUTO (default): install.sh fetches the
-#                                   certified GTK Edition from the ETK release,
+#                                   default GTK Edition core from the ETK release,
 #                                   sha256-verifies it, and deploys it — the
 #                                   same zero-config pattern as the GTK driver.
 #   RPCS3_APPIMAGE="stock"       -> opt out; run ROCKNIX's stock rpcs3-sa.
@@ -126,12 +127,14 @@ RPCS3_APPIMAGE=""
 # Lets Pitstop TUNING > CORE pin a specific title to a specific RPCS3 core
 # build — the LLVM 19-vs-22 split made core choice per-title (RR7/Ratchet
 # regress on 22 while Sega/Namco titles gain). Behavior-neutral until you pin:
-# with no pins every launch runs the certified core above. The catalog is
-# whatever *.AppImage sits in the host ./emulators/ dir at install time (A/B
-# tooling; nothing extra is downloaded). Takes effect at next game launch —
+# with no pins every launch runs the default core above. The catalog:
+# `default`, the release's two cores (the default + the previous release's,
+# kept for regression tests — fetched once, sha256-verified, like the drivers),
+# any other *.AppImage in the host ./emulators/ dir, and `stock` (ROCKNIX's own
+# rpcs3-sa, which ships with the OS). Takes effect at next game launch —
 # no reboot. Each core keeps its own PPU cache: first boot after a swap
 # recompiles, so pin, don't flap.
-# 1 = on (default) · 0 = kill-switch (certified AppImage binds directly)
+# 1 = on (default) · 0 = kill-switch (the default AppImage binds directly)
 ETK_CORE_SWAP="1"
 
 # --- Community patch surface (multigame lane, ships ON) ---

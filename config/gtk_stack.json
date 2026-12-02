@@ -1,9 +1,9 @@
 {
   "_comment": [
-    "GTK stack manifest — the certified fork-stack pins THIS repo tag ships.",
+    "GTK stack manifest — the default fork-stack pins THIS repo tag ships.",
     "Consumed by Pitstop self-update (hostless full-stack update: assets are",
     "fetched from THIS tag's GitHub release and sha-verified before staging).",
-    "install.sh keeps its own CERT pins for the host lane;",
+    "install.sh keeps its own catalogs for the host lane (rpcs3/turnip = their first entries);",
     "tools/release_sanity.sh asserts the two stay in lockstep at every cut.",
     "kernel.requires_os: the ROCKNIX release whose module tree this kernel",
     "matches — bin/osguard.sh activates the staged kernel ONLY when the live",
@@ -25,7 +25,8 @@
     "cmdline_extra": "msm.context_keepalive=1 panic=30",
     "stock_os_sha256": {
       "20261001": "4a5ddebdb2ce3a46e38e7543cbc13f90ecf825ea69d2cdd74aed161bb18f3b74",
-      "20261101": "96e0cab5173b7a6f794ea4630ccd6474bade29b625046248c405637606478824"
+      "20261101": "96e0cab5173b7a6f794ea4630ccd6474bade29b625046248c405637606478824",
+      "20261202": "1d20828b50c953b6b1e328b3eca411131f73e6f84d2bd58e502e3c6d3c002df5"
     }
   },
   "turnip": {
@@ -33,7 +34,7 @@
     "sha256": "36860c4e0b021b5178c952b48e781dac8da43f14b89bd6e6460fefebef1fc2cd"
   },
   "rpcs3": {
-    "asset": "rpcs3-etk_gtk-edition-0.10.1_armsx3-8290349e5_linux_aarch64.AppImage",
-    "sha256": "37c0d5c4fb29785a306168e410ae6674027ea03940c85d8fbeb813a31b2a25af"
+    "asset": "rpcs3-etk_gtk-edition-0.12.0_rpcs3-fecb84e14_linux_aarch64.AppImage",
+    "sha256": "69fda53d300627c2db00a075fef5f81024aea1f26995d416fa9a03f014131ca7"
   }
 }

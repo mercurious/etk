@@ -5,16 +5,22 @@
 
 Extracts the wrapper install.sh generates (the 'WRAP' heredoc of STEP 6.55), points its
 fixed rig paths into a sandbox, and launches a game through it. Each core and the
-certified build are stub scripts that print who they are and the Vulkan ICD they got.
+default build (rpcs3-sa.custom) are stub scripts that print who they are and the Vulkan ICD they got.
   [HONOUR]  grant for this title + unexpired + this car's serial + Autonomy on -> the hunt
             core runs (ledger token hunt:<name>); a driver pin exports a per-launch ICD whose
             library_path is the hunt .so
   [IGNORE]  no grant, Autonomy off/absent, expired, the car clock behind the issue time,
             another car's serial, another title, a traversal or non-hunt name, a missing
-            file: the wrapper's own choice stands (the core_map pin, else certified)
-  [BASE]    with no hunt at all a core_map pin and the certified default behave as before
+            file: the wrapper's own choice stands (the core_map pin, else the default)
+  [BASE]    with no hunt at all a core_map pin and the default behave as before; a legacy
+            `certified` row (or `default`) runs the default, ledger token `default`
+  [STOCK]   a `stock` pin execs ROCKNIX's own rpcs3-sa through the bind script's handle
+            (ledger token stock); no handle, or a handle that resolves to the wrapper itself,
+            runs the default
 DISCRIMINATION: --against <rev> takes install.sh from <rev>; against 5865a7f (pre-P3) every
-HONOUR case fails and IGNORE/BASE pass (there is nothing to ignore).
+HONOUR case fails and IGNORE/BASE pass (there is nothing to ignore). Against a pre-2026-12-02
+rev the STOCK pin case fails (the wrapper ran the default for it) and the legacy-pin case
+fails (its token read `certified`).
 """
 import os
 import re
@@ -55,7 +61,8 @@ class Wrapper(unittest.TestCase):
         for real, fake in (("/storage/", self.st + "/"),
                            ("/sys/kernel/config/usb_gadget/cdc/strings/0x409/serialnumber", os.path.join(td, "serial")),
                            ("/usr/share/vulkan/icd.d/", os.path.join(td, "icd.d") + "/"),
-                           ("/tmp/etk-hunt-icd.json", os.path.join(td, "hunt-icd.json"))):
+                           ("/tmp/etk-hunt-icd.json", os.path.join(td, "hunt-icd.json")),
+                           ("/run/etk-rpcs3-stock/", os.path.join(td, "stock") + "/")):
             src = src.replace(real, fake)
         self.wrap = os.path.join(td, "launch.sh")
         self.w(self.wrap, src, 0o755)
@@ -63,8 +70,10 @@ class Wrapper(unittest.TestCase):
                f'export ETK_ROOT="{self.etk}"\nexport RPCS3_CORES_DIR="$ETK_ROOT/emulators"\n'
                f'export RPCS3_CORE_MAP="$RPCS3_CORES_DIR/core_map.tsv"\n'
                f'export ACTIVE_CORE_FILE="{td}/active_core.txt"\nexport TRIPWIRE_LOG="{td}/tripwire.log"\n')
-        self.w(os.path.join(self.st, "rpcs3", "rpcs3-sa.custom"), STUB.format(who="CERT"), 0o755)
+        self.w(os.path.join(self.st, "rpcs3", "rpcs3-sa.custom"), STUB.format(who="DEFAULT"), 0o755)
         self.w(os.path.join(self.etk, "emulators", "pinned.AppImage"), STUB.format(who="PINNED"), 0o755)
+        self.stock = os.path.join(td, "stock", "bin", "rpcs3-sa")
+        self.w(self.stock, STUB.format(who="STOCK"), 0o755)
         self.w(os.path.join(self.etk, "emulators", "hunt", HCORE), STUB.format(who="HUNT"), 0o644)
         self.w(os.path.join(self.etk, "drivers", "hunt", HDRV), "so")
         self.w(os.path.join(td, "icd.d", "freedreno_icd.aarch64.json"),
@@ -127,7 +136,7 @@ class Honour(Wrapper):
 class Ignore(Wrapper):
     def falls_back(self):
         out, token = self.launch()
-        self.assertEqual(out, "CERT icd=none")
+        self.assertEqual(out, "DEFAULT icd=none")
         self.assertNotIn("hunt", token)
 
     def test_no_grant(self):
@@ -171,14 +180,43 @@ class Ignore(Wrapper):
 
 
 class Base(Wrapper):
-    def test_certified_default(self):
+    def test_default(self):
         shutil.rmtree(os.path.join(self.etk, "emulators", "hunt"))
-        self.assertEqual(self.launch()[0], "CERT icd=none")
+        self.assertEqual(self.launch()[0], "DEFAULT icd=none")
 
     def test_core_map_pin(self):
         shutil.rmtree(os.path.join(self.etk, "emulators", "hunt"))
         self.w(os.path.join(self.etk, "emulators", "core_map.tsv"), f"{GAME}\tpinned.AppImage\n")
         self.assertEqual(self.launch()[0], "PINNED icd=none")
+
+    def test_legacy_certified_pin_runs_the_default(self):
+        shutil.rmtree(os.path.join(self.etk, "emulators", "hunt"))
+        for row in ("certified", "default"):
+            self.w(os.path.join(self.etk, "emulators", "core_map.tsv"), f"{GAME}\t{row}\n")
+            self.assertEqual(self.launch(), ("DEFAULT icd=none", "default"), row)
+
+
+class Stock(Wrapper):
+    def setUp(self):
+        super().setUp()
+        shutil.rmtree(os.path.join(self.etk, "emulators", "hunt"))
+        self.w(os.path.join(self.etk, "emulators", "core_map.tsv"), f"{GAME}\tstock\n")
+
+    def test_stock_pin_execs_the_stock_handle(self):
+        self.assertEqual(self.launch(), ("STOCK icd=none", "stock"))
+
+    def test_no_handle_runs_the_default(self):
+        os.remove(self.stock)
+        out, token = self.launch()
+        self.assertEqual(out, "DEFAULT icd=none")
+        self.assertNotEqual(token, "stock")
+        with open(os.path.join(self.td, "tripwire.log")) as f:
+            self.assertIn("pins stock but the stock handle", f.read())
+
+    def test_handle_resolving_to_the_wrapper_runs_the_default(self):
+        os.remove(self.stock)
+        os.symlink(self.wrap, self.stock)
+        self.assertEqual(self.launch()[0], "DEFAULT icd=none")
 
 
 if __name__ == "__main__":

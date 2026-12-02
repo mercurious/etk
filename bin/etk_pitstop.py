@@ -181,18 +181,22 @@ STOCK_BUILD = "stock"  # synthetic catalog id: unbind, run ROCKNIX's own Turnip
 
 # TUNING > CORE (per-title RPCS3 core swap — multigame lane 2026-08-04).
 # The DRIVER-tab catalog model, but per-title and launch-cadence: install.sh
-# stages host emulators/*.AppImage to the card catalog; the launch wrapper
-# (bound over /usr/bin/rpcs3-sa by etk-rpcs3-bind.sh) resolves serial -> core
-# via core_map.tsv at every launch and execs it. No map entry = the certified
-# default. A/B tooling — pins are the operator's; nothing ships pinned. The
+# stages the release's core catalog (CORE_CATALOG) and host emulators/*.AppImage
+# to the card; the launch wrapper (bound over /usr/bin/rpcs3-sa by
+# etk-rpcs3-bind.sh) resolves serial -> core via core_map.tsv at every launch and
+# execs it. No map entry = the default (CORE_CATALOG[0], staged as
+# rpcs3-sa.custom); `stock` = ROCKNIX's own rpcs3-sa (shipped with the OS,
+# reached through the bind script's handle on the squashfs original). Pins are
+# the operator's; nothing ships pinned. The
 # CORE section only surfaces when the wrapper is deployed (ETK_CORE_SWAP=1
 # rigs), so a kill-switched or host-dev run renders the classic flat list.
 RPCS3_CORES_DIR = os.environ.get('RPCS3_CORES_DIR', f"{ETK_ROOT}/emulators")
 RPCS3_CORE_MAP = os.environ.get('RPCS3_CORE_MAP',
                                 f"{RPCS3_CORES_DIR}/core_map.tsv")
 CORE_WRAPPER_PATH = "/storage/.config/etk-rpcs3-launch.sh"
-CERT_CORE = "certified"   # synthetic catalog id: no pin, exec rpcs3-sa.custom
-CERT_CORE_SRC = "/storage/rpcs3/rpcs3-sa.custom.src"
+DEFAULT_CORE = "default"  # synthetic catalog id: no pin, exec rpcs3-sa.custom
+STOCK_CORE = "stock"      # synthetic catalog id: ROCKNIX's own rpcs3-sa
+DEFAULT_CORE_SRC = "/storage/rpcs3/rpcs3-sa.custom.src"
 
 # TUNING > PATCH (community patch toggles — multigame lane §3). NOT a new
 # patch system: these are RPCS3's own files — the community patch.yml
@@ -870,18 +874,8 @@ def _core_catalog():
 
 
 def _core_label(token):
-    """Compact display label for a core token. MUST mirror env.sh's
-    etk_rpcs3_core_tag compaction so what the operator reads on-screen is
-    what the ledger tune_tag records."""
-    if token == CERT_CORE:
-        try:
-            with open(CERT_CORE_SRC) as f:
-                src = f.read().strip()
-            if src:
-                return "certified " + _core_label(src)
-        except OSError:
-            pass
-        return CERT_CORE
+    """Compact build label for a core token. MUST mirror env.sh's
+    etk_rpcs3_core_tag compaction: it is what the ledger tune_tag records."""
     t = re.sub(r'\.AppImage$', '', token)
     t = re.sub(r'^rpcs3[-_]*', '', t)
     t = re.sub(r'^etk[-_]*', '', t)
@@ -890,8 +884,35 @@ def _core_label(token):
     return t or token
 
 
+def _core_version(token):
+    """A core's version: its compact label up to the base it was built on
+    ('0.12.0' for ..._gtk-edition-0.12.0_rpcs3-fecb84e14_...)."""
+    return _core_label(token).split("_", 1)[0]
+
+
+def _core_option_label(token, options=()):
+    """What TUNING > CORE shows for one option: `default (<version>)` (the
+    version read from rpcs3-sa.custom.src), `stock`, or a catalog core by its
+    version — the full build label when two options share a version."""
+    if token == DEFAULT_CORE:
+        try:
+            with open(DEFAULT_CORE_SRC) as f:
+                src = f.read().strip()
+        except OSError:
+            src = ""
+        return f"{DEFAULT_CORE} ({_core_version(src)})" if src else DEFAULT_CORE
+    if token == STOCK_CORE:
+        return STOCK_CORE
+    v = _core_version(token)
+    same = [o for o in options if o not in (DEFAULT_CORE, STOCK_CORE) and _core_version(o) == v]
+    return v if len(same) <= 1 else _core_label(token)
+
+
 def _core_map_read():
-    """core_map.tsv -> {serial: core_file}. Missing file = no pins."""
+    """core_map.tsv -> {serial: core_file}. Missing file = no pins. A row
+    naming the default — or `certified`, its spelling before 2026-12-02 — is
+    no pin: it reads as the default, and the next save rewrites the map
+    without it."""
     m = {}
     try:
         with open(RPCS3_CORE_MAP) as f:
@@ -899,7 +920,8 @@ def _core_map_read():
                 if ln.startswith("#"):
                     continue
                 parts = ln.rstrip("\n").split("\t")
-                if len(parts) >= 2 and parts[0] and parts[1]:
+                if len(parts) >= 2 and parts[0] and parts[1] \
+                        and parts[1] not in (DEFAULT_CORE, "certified"):
                     m[parts[0]] = parts[1]
     except OSError:
         pass
@@ -907,11 +929,11 @@ def _core_map_read():
 
 
 def _core_map_write(serial, pick):
-    """Upsert this serial's core pin (pick == certified removes the row —
-    an absent row IS the certified default, so the map stays a list of
+    """Upsert this serial's core pin (pick == default removes the row —
+    an absent row IS the default, so the map stays a list of
     exceptions). Atomic tmp+mv; read-back verified. Returns bool."""
     m = _core_map_read()
-    if pick == CERT_CORE:
+    if pick == DEFAULT_CORE:
         m.pop(serial, None)
     else:
         m[serial] = pick
@@ -923,7 +945,7 @@ def _core_map_write(serial, pick):
         for s in sorted(m):
             f.write(f"{s}\t{m[s]}\n")
     os.replace(tmp, RPCS3_CORE_MAP)
-    return _core_map_read().get(serial, CERT_CORE) == pick
+    return _core_map_read().get(serial, DEFAULT_CORE) == pick
 
 
 def load_menu_matrix():
@@ -1048,13 +1070,15 @@ def load_menu_matrix():
     # enum machinery for free; only _tuning_save diverts it (core_map.tsv,
     # not the YAML injector).
     if _core_surface_live():
-        cur = _core_map_read().get(TARGET_ID, CERT_CORE)
-        options = [CERT_CORE] + _core_catalog()
+        cur = _core_map_read().get(TARGET_ID, DEFAULT_CORE)
+        # The catalog: the default, every staged AppImage (the release's
+        # pair + the operator's own), and ROCKNIX's own stock core.
+        options = [DEFAULT_CORE] + _core_catalog() + [STOCK_CORE]
         if cur not in options:
             # Pinned core no longer staged: adopt it so the pin round-trips
             # on save instead of silently unpinning (the enum-adoption idiom
             # above). The wrapper already fail-softs a missing file to the
-            # certified core at launch.
+            # default core at launch.
             options.insert(1, cur)
         core_item = {
             "label": "Emulator Core", "kind": "core", "type": "enum",
@@ -1063,9 +1087,11 @@ def load_menu_matrix():
             "current_val": cur,
             "help": "Which RPCS3 core THIS title launches -- the LLVM 19-vs-22 "
                     "split made core choice per-title (RR7/Ratchet regress on 22 "
-                    "while Sega/Namco titles gain). certified = the shipped "
-                    "default; other entries come from host emulators/ via "
-                    "install.sh. Applies at the NEXT launch, no reboot. Each "
+                    "while Sega/Namco titles gain). default = the release's "
+                    "default core; stock = ROCKNIX's own rpcs3-sa; the others are "
+                    "the release's core catalog (the previous release's core "
+                    "stays for regression tests) plus host emulators/ builds, "
+                    "staged by install.sh. Applies at the NEXT launch, no reboot. Each "
                     "core keeps its own PPU cache, so the first boot after a "
                     "swap recompiles -- pin, don't flap.",
         }
@@ -1626,9 +1652,9 @@ def draw_tuning(stdscr, state):
         stdscr.addstr(y, 8, f"{item['label']:<30}")
 
         if item.get("kind") == "core":
-            # Catalog filenames are ~60 chars; show the compact build label
-            # (same compaction the ledger tune_tag uses).
-            val_str = f"[ {_core_label(item['options'][item['enum_idx']])} ]"
+            # Catalog filenames are ~60 chars; show default/stock or the
+            # core's version.
+            val_str = f"[ {_core_option_label(item['options'][item['enum_idx']], item['options'])} ]"
         elif item["type"] == "enum":
             val_str = f"[ {item['options'][item['enum_idx']]} ]"
         elif item["type"] == "bool":
@@ -1726,7 +1752,7 @@ def _tuning_save(state):
         if not ok:
             state["status"] = "CORE PIN FAILED (core_map.tsv write)"
             return "continue"
-        core_msg = f"  CORE={_core_label(pick)} next launch"
+        core_msg = f"  CORE={_core_option_label(pick, item['options'])} next launch"
     # PATCH toggles: apply every changed row to the enablement tree in one
     # read-modify-write of RPCS3's patch_config.yml, then refresh the
     # per-serial pin TSV (the wrapper's tune_tag feed) from the FINAL state
@@ -7588,7 +7614,10 @@ def _driver_load(state):
     builds = _list_builds()
     selected = _read_build_pointer(TURNIP_SELECTED_FILE) or STOCK_BUILD
     loaded = _read_build_pointer(TURNIP_LOADED_FILE) or STOCK_BUILD
-    if selected not in builds:           # pick names a build no longer staged
+    # A pick naming a build no longer staged (retired from the two-driver
+    # catalog) reads as stock: etk-turnip-bind.sh binds stock for it and
+    # rewrites `selected` to stock at its next run, so this agrees with the bind.
+    if selected not in builds:
         selected = STOCK_BUILD
     model["builds"] = builds
     model["selected_build"] = selected

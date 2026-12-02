@@ -518,52 +518,39 @@ else { Write-Warn "Sentry not confirmed active (reported '$active'). Check: ssh 
 
 # ==========================================================
 # STEP 6.5: CUSTOM TURNIP DRIVER CATALOG  (install.sh Step 6.5)
-# Host side: fetch the certified GTK build(s) from the latest ETK GitHub
+# Host side: fetch the catalog's GTK driver builds from the latest ETK GitHub
 # release, sha256-verify, stage into the on-rig catalog, prune stale
-# non-certified .so leftovers. Rig side: the TURNIPREMOTE body (bind
+# off-catalog .so leftovers. Rig side: the TURNIPREMOTE body (bind
 # resolver + oneshot unit + default-pick seed) runs verbatim from
 # install.sh. Reboot-gated: a bind-mount can't hot-swap a driver a
 # running RPCS3 already mapped.
 # ==========================================================
 Invoke-RigToast 54 "Turnip driver catalog"
 Write-Step 6 $TOTAL "STEP 6.5: CUSTOM TURNIP DRIVER CATALOG..."
-# Keep these pins in lockstep with install.sh (CERTIFIED_BUILDS / CERT_SHA) — they
+# Keep these pins in lockstep with install.sh (DRIVER_CATALOG / driver_sha) — they
 # drift when a release rotates and the fetch then 404s down to stock-only (caught
 # in the field 2026-07-11: this script still pinned gtk_0.2 while the v0.7.0
 # release ships gtk_0.4 and the rig's etk.conf already selected 0.4).
-$certified = @(
+# Exactly two since 2026-12-02: [stable default, dev arm] (install.sh STEP 6.5).
+$driverCatalog = @(
     @{ Name = "etk_turnip_rocknix_26.2.2_gtk_0.7.so"
        Sha  = "36860c4e0b021b5178c952b48e781dac8da43f14b89bd6e6460fefebef1fc2cd" }
-    @{ Name = "etk_turnip_rocknix_26.2.1_gtk_0.7.so"
-       Sha  = "90be699eb62f13b8aea3cc390b2f158ab6b895fc1972468d27b00d8a81983606" }
-    @{ Name = "etk_turnip_rocknix_26.2.0_gtk_0.7.so"
-       Sha  = "7ed58c2fccafd114fc47aa11b2e2fa3ae676a8ee0242089c0faf1984a480fcb4" }
     @{ Name = "etk_turnip_rocknix_26.3.0-devel-20260902-c0682c5_gtk_0.7.so"
        Sha  = "75e30c8b10eaf7d50ca63dcf1681e32a13c61c0407320a303a1ad5670999f0fa" }
-    @{ Name = "etk_turnip_rocknix_26.3.0-devel-20260821-d2e56df_gtk_0.7.so"
-       Sha  = "9e35ed234e5a8f361f91110763479ce42ade72f14d779e22705ed3927c601793" }
-    @{ Name = "etk_turnip_rocknix_26.3.0-devel-e40d93a_gtk_0.7.so"
-       Sha  = "6f02dec2e2c12d2dbbf6c92b6ea47909f10ec9a49e53d0a510ebd6a868787968" }
-    @{ Name = "etk_turnip_rocknix_26.2.0-rc3_gtk_0.7.so"
-       Sha  = "0041e22968e4c74157eae902138f0d158cf2089b196c4ee0821f1625f5b4a0ac" }
-    @{ Name = "etk_turnip_rocknix_26.1.6_gtk_0.7.so"
-       Sha  = "8a16efa627e5c22fb155e16b4b8b7834cfef5b383c307f8cc23f668f7e3b8a14" }
-    @{ Name = "etk_turnip_rocknix_26.1.3_gtk_0.4.so"
-       Sha  = "6b9c50bf993c10d32941177e7b15868714ef64da7a3bbf28022f8f2fb745045f" }
 )
 $driverBase = "https://github.com/mercurious/etk/releases/latest/download"
 $turnipKeep = @("stock")
 $staged = 0
 $driversDir = Join-Path $RepoRoot "drivers"
 if (-not (Test-Path -LiteralPath $driversDir)) { New-Item -ItemType Directory -Path $driversDir -Force | Out-Null }
-foreach ($cb in $certified) {
+foreach ($cb in $driverCatalog) {
     $local = Join-Path $driversDir $cb.Name
     if (-not (Test-Path -LiteralPath $local)) {
         # drivers/ is gitignored, so a fresh clone has no .so — fetch it.
-        # [B] heartbeat: a certified-build fetch is a seamless bulk
+        # [B] heartbeat: a catalog-driver fetch is a seamless bulk
         # transfer, so it arms the long backstop rather than a beacon.
         Invoke-RigToast 55 "Turnip driver catalog" $script:ToastBulkMs
-        Write-Note "Fetching certified driver $($cb.Name) from the latest ETK release..."
+        Write-Note "Fetching catalog driver $($cb.Name) from the latest ETK release..."
         try {
             Invoke-WebRequest -Uri "$driverBase/$($cb.Name)" -OutFile $local -UseBasicParsing
         } catch {
@@ -585,8 +572,8 @@ foreach ($cb in $certified) {
         }
     }
 }
-if ($staged -gt 0) { Write-Ok "Staged $staged certified Turnip build(s) -> catalog (stock + proven fork)" }
-else { Write-Warn "No certified Turnip build available - catalog will be stock-only." }
+if ($staged -gt 0) { Write-Ok "Staged $staged Turnip build(s) -> catalog (stock + the release's drivers)" }
+else { Write-Warn "No catalog Turnip build available - catalog will be stock-only." }
 
 # Optional out-of-tree default build (mirrors etk.conf TURNIP_SO).
 $turnipDefaultSel = "stock"
@@ -598,7 +585,7 @@ if ($TurnipSo -and (Test-Path -LiteralPath $TurnipSo)) {
     Write-Ok "Default driver build: $soName"
 }
 
-# Prune non-certified .so left from prior dev installs (catalog = stock + certified).
+# Prune off-catalog .so left from prior dev installs (catalog = stock + DRIVER_CATALOG).
 $prune = @'
 for f in /storage/turnip/drivers/*.so; do
   [ -e "$f" ] || continue
@@ -620,7 +607,7 @@ else {
 
 # ==========================================================
 # STEP 6.55: RPCS3 GTK EDITION (default emulator)  (install.sh Step 6.55)
-# As of 0.6.0 GA the certified GTK Edition is the DEFAULT — fetched from the
+# As of 0.6.0 GA the GTK Edition default core is the DEFAULT — fetched from the
 # ETK release + sha256-verified, zero config (same pattern as the driver in
 # Step 6.5). $Rpcs3AppImage semantics: "" = AUTO (default); "stock" = opt out;
 # a path = local dev build. Fail-soft: fetch/verify failure warns and falls
@@ -629,16 +616,18 @@ else {
 # ==========================================================
 Invoke-RigToast 60 "RPCS3 core staging"
 Write-Step 6 $TOTAL "STEP 6.55: RPCS3 GTK EDITION (default emulator)..."
-$certRpcs3    = "rpcs3-etk_gtk-edition-0.10.1_armsx3-8290349e5_linux_aarch64.AppImage"  # lockstep with install.sh CERT_RPCS3
-$certRpcs3Sha = "37c0d5c4fb29785a306168e410ae6674027ea03940c85d8fbeb813a31b2a25af"
+# The DEFAULT core only = install.sh CORE_CATALOG's first entry: Windows has no
+# core catalog (STEP 6.552 is not ported), so the previous release's core is not fetched.
+$defaultRpcs3    = "rpcs3-etk_gtk-edition-0.12.0_rpcs3-fecb84e14_linux_aarch64.AppImage"  # lockstep with install.sh CORE_CATALOG[0]
+$defaultRpcs3Sha = "69fda53d300627c2db00a075fef5f81024aea1f26995d416fa9a03f014131ca7"
 $rpcs3StageSrc = $null
 if ($Rpcs3AppImage -eq "stock") {
     Write-Note "RPCS3: stock ROCKNIX build selected (etk-env.ps1 opt-out)."
 } elseif ([string]::IsNullOrWhiteSpace($Rpcs3AppImage)) {
-    # AUTO: certified release build, cached in emulators\ (gitignored) like drivers\.
+    # AUTO: the default core, cached in emulators\ (gitignored) like drivers\.
     $emuDir = Join-Path $RepoRoot "emulators"
     if (-not (Test-Path -LiteralPath $emuDir)) { New-Item -ItemType Directory -Path $emuDir -Force | Out-Null }
-    $emuLocal = Join-Path $emuDir $certRpcs3
+    $emuLocal = Join-Path $emuDir $defaultRpcs3
     if (-not (Test-Path -LiteralPath $emuLocal)) {
         # [B] heartbeat: ~78 MB over the internet, no seam inside it.
         Invoke-RigToast 62 "RPCS3 core staging" $script:ToastBulkMs
@@ -648,7 +637,7 @@ if ($Rpcs3AppImage -eq "stock") {
             # brutally (and shows nothing useful under iex) — silence it
             # for speed and print an explicit done-line instead.
             $pp = $ProgressPreference; $ProgressPreference = 'SilentlyContinue'
-            try { Invoke-WebRequest -Uri "$driverBase/$certRpcs3" -OutFile $emuLocal -UseBasicParsing }
+            try { Invoke-WebRequest -Uri "$driverBase/$defaultRpcs3" -OutFile $emuLocal -UseBasicParsing }
             finally { $ProgressPreference = $pp }
             Write-Note ("Downloaded {0:N1} MB." -f ((Get-Item $emuLocal).Length / 1MB))
         } catch {
@@ -658,7 +647,7 @@ if ($Rpcs3AppImage -eq "stock") {
     }
     if (Test-Path -LiteralPath $emuLocal) {
         $got = (Get-FileHash -LiteralPath $emuLocal -Algorithm SHA256).Hash.ToLowerInvariant()
-        if ($got -ne $certRpcs3Sha) {
+        if ($got -ne $defaultRpcs3Sha) {
             Remove-Item $emuLocal -Force
             Write-Warn "GTK Edition FAILED sha256 verification - refusing to stage (stock stays active)."
         } else {

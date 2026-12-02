@@ -24,8 +24,8 @@ state/hunt/<id>/audit.jsonl, whether it acts or refuses.
                                 car's emulators/hunt/ over the USB garage, chunked (P3)
   hunt.py pin mNN|<artifact>    the grant's game launches on it (the wrapper's hunt override)
   hunt.py unpin | rollback      drop the game's override | every override: the next launch
-                                runs the certified/pinned core again
-  hunt.py end                   the car back to certified: no overrides, no hunt files, no
+                                runs the default/pinned core again
+  hunt.py end                   the car back to its defaults: no overrides, no hunt files, no
                                 debug env, no rig grant (the host grant stays until expiry/revoke)
 unpin, rollback and end only undo, so they run without a valid grant too. The car checks its
 own copy of the grant and Pitstop TOOLS -> Autonomy before any put/pin.
@@ -354,7 +354,7 @@ def cmd_car(a, g, raw, out, audit, entries):
         record(a.cmd, [], rep)
         out(f"hunt {a.cmd}: done -- {json.dumps(rep)[:300]}")
         if a.cmd == "end":
-            out("hunt end: the car is back to certified; the host grant stays until it expires or is "
+            out("hunt end: the car is back to its defaults; the host grant stays until it expires or is "
                 "revoked (./hunt stop does both)")
         return 0
     except Exception as e:

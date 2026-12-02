@@ -67,7 +67,7 @@ $EtkBatteryFloor    = "10"  # % to power off at, 3-50        (ETK_BATTERY_FLOOR)
 $EtkBatteryCheckMin = "30"  # minutes between asleep checks, 5-240 (ETK_BATTERY_CHECK_MIN)
 
 # --- CUSTOM TURNIP DRIVER (Stage IV, install Step 6.5) -----------------
-# Certified GTK fork builds are fetched from the latest ETK GitHub release
+# The release's GTK fork driver builds are fetched from the latest ETK GitHub release
 # and sha256-verified automatically - no value needed here. To ALSO stage a
 # local out-of-tree .so and make it the DEFAULT pick on a rig that has no
 # on-rig selection yet, point this at the file (mirrors etk.conf TURNIP_SO).
@@ -75,8 +75,8 @@ $TurnipSo = ""             # e.g. "C:\etk\drivers\my_dev_build.so"
 
 # --- RPCS3 GTK EDITION (the default emulator, install Steps 6.55/6.56) --
 # Mirrors etk.conf RPCS3_APPIMAGE / RPCS3_ENV_FLAGS. No value needed:
-#   ""       -> AUTO (default): the installer fetches the certified GTK
-#               Edition from the ETK release and sha256-verifies it.
+#   ""       -> AUTO (default): the installer fetches the default GTK
+#               Edition core from the ETK release and sha256-verifies it.
 #   "stock"  -> opt out; run ROCKNIX's stock rpcs3-sa.
 #   a path   -> stage a local build (dev override).
 $Rpcs3AppImage = ""

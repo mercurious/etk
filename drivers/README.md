@@ -37,17 +37,28 @@ is never swept into the ROCKNIX catalog.
 
 Drop a ROCKNIX glibc/msm `.so` in here and `install.sh` stages it — no allowlist
 to edit, no sha to register. The on-rig catalog **mirrors** this directory, so
-deleting a build here also retires it from the rig (the DRIVER tab's current
-selection is never pruned out from under you).
+moving a build out of it retires it from the rig too. Retire with
+`mv <build>* drivers/retired/` (outside the top-level `*.so` glob; one `mv` reverses it).
+A rig whose DRIVER-tab selection is retired binds **stock** from then on: the bind
+resolver rewrites `selected` to `stock` and `install.sh` warns. Pick another build
+in the DRIVER tab and reboot.
 
 Use this rather than `scp`: hand-pushed files are wiped by the next reinstall.
 
-`CERTIFIED_BUILDS` in `install.sh` is a **bootstrap manifest, not a gate**. This
-directory is gitignored, so a fresh clone starts empty and those builds are
-fetched from the latest GitHub release and sha256-verified (a *download* can
-truncate or be swapped — a local build you made is never checked or touched).
-A normal user install therefore still ends up as "stock + the proven fork";
-an operator with local builds just has more in the catalog.
+`DRIVER_CATALOG` in `install.sh` is the **shipped catalog** and the bootstrap
+manifest, not a gate. This directory is gitignored, so a fresh clone starts empty
+and those builds are fetched from the latest GitHub release and sha256-verified
+(a *download* can truncate or be swapped — a local build you made is never
+checked or touched). A normal user install therefore ends up as "stock + the
+two shipped drivers"; an operator with local builds just has more in the catalog.
+
+**The release ships exactly two drivers** (operator, 2026-12-02 — the catalog is
+no longer cumulative, and no longer "certified" — the first entry is simply the default): `[latest stable, latest dev]`. The first is the
+default (== the `gtk_stack.json` turnip pin); the second is the dev arm, a
+labelled pre-release (`-rc`/`-devel`/`-beta`/`-alpha`) or a newer Mesa minor series
+(`26.2.8` + `26.3.1` is a valid pair). `tools/release_sanity.sh` gates the shape.
+Older drivers stay downloadable from the older releases that carried them: to
+run one, download it into this directory and re-run `install.sh`.
 
 > This was previously an allowlist that pruned anything uncertified off the rig.
 > That came from the 0.5.0 productization commit and was a *release-packaging*
@@ -70,19 +81,21 @@ exact rebuild pointer (`git checkout <sha>` upstream). One grandfather:
 `26.3.0-devel-e40d93a` (pinned 2026-08-07) keeps its sha-only name — it is
 published under it and ledger rows attribute to it.
 
-## Current catalog
+## Current catalog (shipped)
 
 | Build | Base | Status | Notes |
 |---|---|---|---|
-| `etk_turnip_rocknix_26.2.2_gtk_0.7.so` | mesa-26.2.2 | **certified default** (v0.9.0, v0.10.0, v0.10.1, v0.11.0) | `CERTIFIED_BUILDS[0]` == the `gtk_stack.json` pin; what self-update and the flashed card take. Minted 2026-09-02 (16 of 26.2.2's 91 commits touch turnip/freedreno; none in the sync/fence/tiler family); the rig's daily driver from 2026-09-02, crowned on operator verdict for the 0.9.0 cut (ledger N small, and the window straddles the keepalive-off config error — see CHANGELOG 0.9.0). |
-| `etk_turnip_rocknix_26.2.1_gtk_0.7.so` | mesa-26.2.1 | unvalidated | Minted 2026-08-31 (13 of 26.2.1's 19 fixes touch turnip/freedreno); needs rig time before any default advance. |
-| `etk_turnip_rocknix_26.2.0_gtk_0.7.so` | mesa-26.2.0 | previous certified (v0.8.5–0.8.7) | The proven fallback one DRIVER-tab pick away. |
-| `etk_turnip_rocknix_26.3.0-devel-20260902-c0682c5_gtk_0.7.so` | main @ `c0682c54` | unvalidated | 2026-09-02 devel pin, 5/8 series: 0002 + 0003/0004 skipped (main renamed `gmem_disable_reason`; dead gears, registered-but-inert) — **no `dsbypass`/`dsany` on this build**. |
-| `etk_turnip_rocknix_26.3.0-devel-20260821-d2e56df_gtk_0.7.so` | main @ `d2e56df` | driven | The daily driver of the late-August campaign (superseded by the 09-02 pin) (ledger-attributed since the 08-21 pin); first dated-devel name. |
-| `etk_turnip_rocknix_26.3.0-devel-e40d93a_gtk_0.7.so` | main @ `e40d93a` | superseded | 2026-08-07 devel pin; kept for the downgrade path (sha-only name, grandfathered). |
-| `etk_turnip_rocknix_26.2.0-rc3_gtk_0.7.so` | mesa-26.2.0-rc3 | superseded | Pre-release slot before 26.2.0 shipped stable. |
-| `etk_turnip_rocknix_26.1.6_gtk_0.7.so` | mesa-26.1.6 | fallback stable | Frozen; 26.1 series is EOL upstream. |
-| `etk_turnip_rocknix_26.1.3_gtk_0.4.so` | mesa-26.1.3 | proven baseline | The original track-validated fork build. |
+| `etk_turnip_rocknix_26.2.2_gtk_0.7.so` | mesa-26.2.2 | **default** (v0.9.0, v0.10.0, v0.10.1, v0.11.0) | `DRIVER_CATALOG[0]` == the `gtk_stack.json` pin; what self-update and the flashed card take. Minted 2026-09-02 (16 of 26.2.2's 91 commits touch turnip/freedreno; none in the sync/fence/tiler family); the rig's daily driver from 2026-09-02, crowned on operator verdict for the 0.9.0 cut (ledger N small, and the window straddles the keepalive-off config error — see CHANGELOG 0.9.0). |
+| `etk_turnip_rocknix_26.3.0-devel-20260902-c0682c5_gtk_0.7.so` | main @ `c0682c54` | dev arm (unvalidated) | 2026-09-02 devel pin, 5/8 series: 0002 + 0003/0004 skipped (main renamed `gmem_disable_reason`; dead gears, registered-but-inert) — **no `dsbypass`/`dsany` on this build**. |
+
+Planned for 0.12.0 (when the P6 A/B holds): `26.2.8_gtk_0.9` (stable) + `26.3.1_gtk_0.9` (dev).
+
+Off the catalog since 2026-12-02 (in `drivers/retired/` here; downloadable from v0.11.0 and
+earlier releases): `26.2.1_gtk_0.7` (unvalidated), `26.2.0_gtk_0.7` (previous default,
+v0.8.5–0.8.7), `26.3.0-devel-20260821-d2e56df_gtk_0.7` (the late-August daily driver),
+`26.3.0-devel-e40d93a_gtk_0.7` (sha-only name, grandfathered), `26.2.0-rc3_gtk_0.7`,
+`26.1.6_gtk_0.7`, `26.1.3_gtk_0.4` (the original track-validated build), and the local
+`26.2.3_gtk_0.7/0.8/0.9` experiments (never published).
 
 Retired: `gtk_0.1`, `gtk_0.2`, both `gtk_0.5` (2026-07-30) and both `gtk_0.6` (2026-08-03).
 
@@ -99,9 +112,10 @@ Retired: `gtk_0.1`, `gtk_0.2`, both `gtk_0.5` (2026-07-30) and both `gtk_0.6` (2
 Ledger rows naming a retired build stay meaningful and correctly attributed — they simply no longer
 have a binary to re-run.
 
-> **Switching off a retired build.** `install.sh` never prunes the rig's *current* selection, so a
-> rig still bound to `gtk_0.6` keeps it until you pick `0.7` in the DRIVER tab and reboot. Do that
-> before the next A/B, then re-run `install.sh` to clear the stale `.so`.
+> **Switching off a retired build.** `install.sh` prunes a retired build from the rig even when
+> it is the DRIVER tab's current selection (it keeps the selection only while this directory
+> still holds it). The rig then binds stock Turnip and `selected` reads `stock`; pick a build in
+> the DRIVER tab and reboot before the next A/B.
 
 > **Why the 0.5 → 0.6 bump rather than rebuilding 0.5 in place.** That ledger row already attributes
 > a session to `26.1.6_gtk_0.5`. Reusing the name for a binary that behaves differently would make

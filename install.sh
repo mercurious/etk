@@ -2914,60 +2914,52 @@ rm -f "$OSG_OUT_FILE"
 # nightly's stock-Mesa change is intentionally masked (we want our driver).
 rig_toast 54 "Turnip driver catalog" || true
 ssh $RIG_SSH "mkdir -p /storage/turnip/drivers /storage/.config/system.d/" 2>/dev/null
-# The host drivers/ dir IS the catalog: every .so in it is staged to the rig and
-# offered in the DRIVER tab. Dropping a build into drivers/ is all it takes.
+# The host drivers/ dir IS the rig's catalog: every .so in it is staged to the
+# rig and offered in the DRIVER tab. Dropping a build into drivers/ is all it
+# takes; moving one to drivers/retired/ (outside the top-level glob) retires it.
 #
-# CERTIFIED_BUILDS is NOT an allowlist — it is the BOOTSTRAP manifest. drivers/
-# is gitignored, so a fresh clone starts empty; these get fetched from the latest
-# release and sha256-verified (a download can truncate or be swapped), which is
-# why a normal user install still ends up as exactly "stock + the proven fork".
-# An operator with local builds simply has more in drivers/, and gets all of them.
+# DRIVER_CATALOG is the SHIPPED catalog and the BOOTSTRAP manifest, not an
+# allowlist. drivers/ is gitignored, so a fresh clone starts empty; these get
+# fetched from the latest release and sha256-verified (a download can truncate
+# or be swapped), which is why a normal user install ends up as exactly
+# "stock + these two". An operator with local builds has more in drivers/, and
+# gets all of them.
 #
 # History: this was an allowlist + prune, added by the 0.5.0 productization
 # commit to curate the END-USER catalog. That is a release-packaging concern, and
 # enforcing it at install time also blocked the operator's own experiments —
-# backwards, since a build must run on the rig before it can ever earn
-# certification. Curate the shipped catalog by what goes in the release, not by
+# backwards, since a build must run on the rig before it can ever ship.
+# Curate the shipped catalog by what goes in the release, not by
 # refusing to install what the operator built.
-# The bootstrap manifest may carry LABELED prerelease builds alongside the
-# certified pick (operator-directed 2026-08-01): ETK users are expert
-# enthusiasts — an "-rcN" in the filename is all the gating a Turnip build
-# needs. Everything here is fetched sha-verified and lands in the DRIVER-tab
-# chooser; the certified build stays the recommended pick.
 #
-# THE CATALOG IS CUMULATIVE — A USER MUST BE ABLE TO DOWNGRADE (operator,
-# 2026-08-10). Each cut ADDS the latest stable + one pre-release; it does not
-# replace what came before. That is only possible because every listed driver
-# also ships as a release ASSET: the fetch base is releases/latest/download, so
-# a driver dropped from the asset set becomes unfetchable for every fresh
-# install, not merely unrecommended. FIRST ENTRY IS THE CERTIFIED DEFAULT and
-# must match config/gtk_stack.json's turnip pin (what self-update and the
-# flashable card both take). Contrast the RPCS3 CORES at STEP 6.552: those are
-# capped at two, host-side A/B only, and never published at all.
-CERTIFIED_BUILDS="etk_turnip_rocknix_26.2.2_gtk_0.7.so etk_turnip_rocknix_26.2.1_gtk_0.7.so etk_turnip_rocknix_26.2.0_gtk_0.7.so etk_turnip_rocknix_26.3.0-devel-20260902-c0682c5_gtk_0.7.so etk_turnip_rocknix_26.3.0-devel-20260821-d2e56df_gtk_0.7.so etk_turnip_rocknix_26.3.0-devel-e40d93a_gtk_0.7.so etk_turnip_rocknix_26.2.0-rc3_gtk_0.7.so etk_turnip_rocknix_26.1.6_gtk_0.7.so etk_turnip_rocknix_26.1.3_gtk_0.4.so"
+# TWO DRIVERS, NOT A CUMULATIVE CATALOG (operator, 2026-12-02; supersedes the
+# 2026-08-10 cumulative rule and the certification framing): exactly
+# [default stable, latest dev]. Reason: cut the number of binaries each release
+# distributes. Older drivers stay downloadable from the older releases that
+# carried them (drop one into drivers/ to stage it). The FIRST ENTRY IS THE
+# DEFAULT and must match config/gtk_stack.json's turnip pin (what self-update
+# and the flashable card both take); the SECOND is the dev arm — a labelled
+# pre-release (-rc/-devel/-beta/-alpha; ETK users are expert enthusiasts, the
+# label is all the gating a Turnip build needs) or a newer Mesa minor series
+# than the default. Both ship as release ASSETS: the fetch base is
+# releases/latest/download, so a driver missing from the asset set is
+# unfetchable for every fresh install. tools/release_sanity.sh gates the shape.
+# The RPCS3 cores follow the same two-build rule (CORE_CATALOG, STEP 6.55).
+# A mint moves this one list + its driver_sha() arms.
+DRIVER_CATALOG="etk_turnip_rocknix_26.2.2_gtk_0.7.so etk_turnip_rocknix_26.3.0-devel-20260902-c0682c5_gtk_0.7.so"
 DRIVER_RELEASE_BASE="https://github.com/mercurious/etk/releases/latest/download"
-# sha256 of each certified build — a fetched binary is verified against this.
+# sha256 of each catalog build — a fetched binary is verified against this.
 driver_sha() { case "$1" in
-    etk_turnip_rocknix_26.2.0_gtk_0.7.so) echo "7ed58c2fccafd114fc47aa11b2e2fa3ae676a8ee0242089c0faf1984a480fcb4" ;;
     etk_turnip_rocknix_26.2.2_gtk_0.7.so) echo "36860c4e0b021b5178c952b48e781dac8da43f14b89bd6e6460fefebef1fc2cd" ;;
     etk_turnip_rocknix_26.3.0-devel-20260902-c0682c5_gtk_0.7.so) echo "75e30c8b10eaf7d50ca63dcf1681e32a13c61c0407320a303a1ad5670999f0fa" ;;
-    etk_turnip_rocknix_26.2.1_gtk_0.7.so) echo "90be699eb62f13b8aea3cc390b2f158ab6b895fc1972468d27b00d8a81983606" ;;
-    etk_turnip_rocknix_26.3.0-devel-20260821-d2e56df_gtk_0.7.so) echo "9e35ed234e5a8f361f91110763479ce42ade72f14d779e22705ed3927c601793" ;;
-    etk_turnip_rocknix_26.3.0-devel-e40d93a_gtk_0.7.so) echo "6f02dec2e2c12d2dbbf6c92b6ea47909f10ec9a49e53d0a510ebd6a868787968" ;;
-    etk_turnip_rocknix_26.2.0-rc3_gtk_0.7.so) echo "0041e22968e4c74157eae902138f0d158cf2089b196c4ee0821f1625f5b4a0ac" ;;
-    etk_turnip_rocknix_26.2.0-rc3_gtk_0.6.so) echo "96a0dbf8113498ebb7828cdb214c0f444f9a88e8050ab9b78744bdeef8dc588c" ;;
-    etk_turnip_rocknix_26.1.6_gtk_0.7.so) echo "8a16efa627e5c22fb155e16b4b8b7834cfef5b383c307f8cc23f668f7e3b8a14" ;;
-    etk_turnip_rocknix_26.1.6_gtk_0.6.so) echo "718bddbc04c70e430ee124e83e1e2e090eabc64a32287e7f86504a4fc78506e4" ;;
-    etk_turnip_rocknix_26.1.3_gtk_0.4.so) echo "6b9c50bf993c10d32941177e7b15868714ef64da7a3bbf28022f8f2fb745045f" ;;
-    etk_turnip_rocknix_26.1.3_gtk_0.2.so) echo "245212454bb1809816f52fa7c04209db2ef63cf1b5ddc7a69533636a0a4b7d19" ;;
     *) echo "" ;; esac; }
 sha256_of() {  # portable host sha256 (Linux sha256sum | macOS shasum)
     if command -v sha256sum >/dev/null 2>&1; then sha256sum "$1" | awk '{print $1}';
     elif command -v shasum   >/dev/null 2>&1; then shasum -a 256 "$1" | awk '{print $1}';
     else echo ""; fi; }
 TURNIP_KEEP="stock"   # basenames present in the on-rig catalog (stock is synthetic)
-# --- bootstrap: fetch any certified build we don't already have locally -----
-for cb in $CERTIFIED_BUILDS; do
+# --- bootstrap: fetch any catalog build we don't already have locally -----
+for cb in $DRIVER_CATALOG; do
     # Already present? Leave it completely alone. It is either a previous fetch
     # or the operator's OWN build of that name — and a local rebuild legitimately
     # has a different sha (MESA_GIT_SHA1 changes every build), so verifying it
@@ -2975,7 +2967,7 @@ for cb in $CERTIFIED_BUILDS; do
     # we just pulled off the network.
     [ -f "./drivers/$cb" ] && continue
     rig_toast 55 "Turnip driver catalog" $ETK_TOAST_BULK_MS || true
-    say "${G}[ETK]${N} Fetching certified driver $cb from the latest ETK release..."
+    say "${G}[ETK]${N} Fetching catalog driver $cb from the latest ETK release..."
     mkdir -p ./drivers
     _part="./drivers/.$cb.part"
     if curl -fL --retry 2 -o "$_part" "$DRIVER_RELEASE_BASE/$cb" 2>/dev/null; then
@@ -3014,18 +3006,27 @@ if [ -n "${TURNIP_SO:-}" ] && [ -f "$TURNIP_SO" ]; then
     say "${G}[ETK]${N} Default driver build: $(basename "$TURNIP_SO")"
 fi
 # Keep the operator's out-of-tree default too, then garbage-collect: the on-rig
-# catalog MIRRORS host drivers/, so a build deleted from drivers/ also leaves the
-# rig. (This is now a mirror, not an allowlist — deleting a build from drivers/
-# is how you retire it, rather than editing a list.)
+# catalog MIRRORS host drivers/, so a build retired from drivers/ (moved to
+# drivers/retired/) also leaves the rig.
 [ "$TURNIP_DEFAULT_SEL" != "stock" ] && TURNIP_KEEP="$TURNIP_KEEP $TURNIP_DEFAULT_SEL"
-# Also keep the rig's CURRENT DRIVER-tab selection: staging a new dev build
-# must never prune the .so the selection still points at (bitten twice
-# 2026-07-04 — prune → bind service falls back to STOCK at install time, and
-# a reboot without re-selecting would silently race on the stock driver).
+# The rig's CURRENT DRIVER-tab selection is kept only while the host still has
+# it: a transient rsync miss must never prune the .so the selection points at
+# (bitten twice 2026-07-04 — prune -> silent stock at the next boot). A pick the
+# host RETIRED is pruned like any other build (two-driver catalog, 2026-12-02 —
+# exempting it would keep every retired pick on its rig forever). The bind
+# resolver then binds stock AND rewrites `selected` to stock, so the DRIVER tab,
+# `loaded` and the ledger agree; the warning below makes it a headline.
 RIG_SELECTED=$(ssh $RIG_SSH "cat /storage/turnip/selected 2>/dev/null" | tr -d '[:space:]')
 case "$RIG_SELECTED" in
     ""|stock) : ;;
-    *) TURNIP_KEEP="$TURNIP_KEEP $RIG_SELECTED" ;;
+    *) if [ -f "./drivers/$RIG_SELECTED" ]; then
+           TURNIP_KEEP="$TURNIP_KEEP $RIG_SELECTED"
+       else
+           case " $TURNIP_KEEP " in
+               *" $RIG_SELECTED "*) : ;;
+               *) say "${Y}[WARN] DRIVER-tab selection $RIG_SELECTED is no longer in the catalog — removed from the rig; it binds STOCK Turnip from now on. Pick a build in Pitstop DRIVER and reboot (or drop the .so back into drivers/ and re-run install).${N}" ;;
+           esac
+       fi ;;
 esac
 ssh $RIG_SSH "KEEP='$TURNIP_KEEP'; for f in /storage/turnip/drivers/*.so; do [ -e \"\$f\" ] || continue; b=\$(basename \"\$f\"); case \" \$KEEP \" in *\" \$b \"*) : ;; *) rm -f \"\$f\";; esac; done" 2>/dev/null
 TURNIP_OUT_FILE=$(mktemp /tmp/etk_turnip_XXXXXX)
@@ -3049,9 +3050,16 @@ if [ -z "$pick" ] && [ -f "$TDIR/libvulkan_freedreno.so" ]; then
     exit 0
 fi
 # Resolve the pick to a real catalog file; anything else means stock (unbind).
+# A pick naming a build that is no longer in the catalog (retired by an install's
+# GC, or deleted by hand) falls back to stock EXPLICITLY: `selected` is rewritten
+# to stock, so the DRIVER tab, `loaded` and the ledger all say what runs.
 target=""
-if [ -n "$pick" ] && [ "$pick" != "stock" ] && [ -f "$DRV/$pick" ]; then
-    target="$DRV/$pick"
+if [ -n "$pick" ] && [ "$pick" != "stock" ]; then
+    if [ -f "$DRV/$pick" ]; then
+        target="$DRV/$pick"
+    else
+        echo stock > "$TDIR/selected"
+    fi
 fi
 # Make the live bind match the target (idempotent; rebind on a changed pick).
 if grep -q " $ACTIVE " /proc/mounts; then
@@ -3103,12 +3111,12 @@ rm -f "$TURNIP_OUT_FILE"
 # STEP 6.55: RPCS3 GTK EDITION (default) — boot-persistent bind
 # ==========================================================
 # rpcs3-sa also lives on read-only squashfs (/usr/bin), same story as Turnip's
-# /usr/lib driver above. As of 0.6.0 GA the certified GTK Edition build is the
+# /usr/lib driver above. As of 0.6.0 GA the GTK Edition default core is the
 # DEFAULT emulator — fetched from the ETK release (sha256-verified, exactly the
-# certified-driver pattern in STEP 6.5) with no configuration required. The
+# catalog-driver pattern in STEP 6.5) with no configuration required. The
 # manual-download + etk.conf-path flow was dev-era plumbing (one experimental
 # build in flight) that had leaked into GA. etk.conf RPCS3_APPIMAGE semantics:
-#   (empty/unset)  -> AUTO: fetch + stage the certified GTK Edition (default)
+#   (empty/unset)  -> AUTO: fetch + stage the default GTK Edition core (CORE_CATALOG[0])
 #   "stock"        -> explicitly run ROCKNIX's stock rpcs3-sa (opt-out)
 #   /path/to/file  -> stage a local build (dev override, unchanged behavior)
 # Fail-soft: if the AUTO fetch/verify fails (offline, asset missing), warn and
@@ -3117,14 +3125,31 @@ rm -f "$TURNIP_OUT_FILE"
 # stock needs no backup: unmounting always recovers it. Reboot-gated by the
 # same doctrine as Turnip: a bind-mount can't hot-swap a binary a running
 # RPCS3 already has open.
-# 2026-08-27: back to 0.8.5 — ef062b5 certified 0.9.0 ahead of any release
+# 2026-08-27: back to 0.8.5 — ef062b5 pinned 0.9.0 ahead of any release
 # asset, then the 0.9.0.1 mint retired the local catalog copy and AUTO was
 # left with ZERO sources (the stock-nuke). The pin moves only when the
 # artifact it names is fetchable or staged — release_sanity now enforces
 # exactly that. 0.9.0.1 stays catalog-only (A/B) until the September gates.
+#
+# THE CORE CATALOG (operator, 2026-12-02): exactly [the DEFAULT, the previous
+# release's default kept for regression testing] + STOCK — ROCKNIX's own
+# rpcs3-sa, which ships with the OS (nothing is distributed for it; the
+# per-title `stock` pin at STEP 6.552 reaches it). Both AppImages are release
+# ASSETS fetched from releases/latest/download and sha-verified against
+# core_sha(). This list is the only truth — there is no separate certified pin:
+# the FIRST entry IS the default (DEFAULT_RPCS3 and its sha below are derived
+# from it) and must equal config/gtk_stack.json's rpcs3 pin.
+# A mint moves this one list + its core_sha() arms. Data: [0.12.0 fecb84e14 (the
+# default, forged 2026-12-02), 0.11.0 b19cedaaf (minted 2026-11-03, last month's,
+# kept for regression testing)]; both ship as v0.12.0 release assets.
+CORE_CATALOG="rpcs3-etk_gtk-edition-0.12.0_rpcs3-fecb84e14_linux_aarch64.AppImage rpcs3-etk_gtk-edition-0.11.0_rpcs3-b19cedaaf_linux_aarch64.AppImage"
+core_sha() { case "$1" in
+    rpcs3-etk_gtk-edition-0.12.0_rpcs3-fecb84e14_linux_aarch64.AppImage) echo "69fda53d300627c2db00a075fef5f81024aea1f26995d416fa9a03f014131ca7" ;;
+    rpcs3-etk_gtk-edition-0.11.0_rpcs3-b19cedaaf_linux_aarch64.AppImage) echo "c416435d7cc0b07e3bed5b112f39c1b3ba27b02e4416c4cc09dc47e8fc5ddbd5" ;;
+    *) echo "" ;; esac; }
 rig_toast 60 "RPCS3 core staging" || true
-CERT_RPCS3="rpcs3-etk_gtk-edition-0.10.1_armsx3-8290349e5_linux_aarch64.AppImage"
-CERT_RPCS3_SHA="37c0d5c4fb29785a306168e410ae6674027ea03940c85d8fbeb813a31b2a25af"
+DEFAULT_RPCS3="${CORE_CATALOG%% *}"
+DEFAULT_RPCS3_SHA=$(core_sha "$DEFAULT_RPCS3")
 RPCS3_RELEASE_BASE="https://github.com/mercurious/etk/releases/latest/download"
 ssh $RIG_SSH "mkdir -p /storage/rpcs3 /storage/.config/system.d/" 2>/dev/null
 # Pre-flight: the staging target lives on /storage — the small UFS SYSTEM
@@ -3150,21 +3175,21 @@ case "${RPCS3_APPIMAGE:-}" in
         say "${G}[ETK]${N} RPCS3: stock ROCKNIX build selected (etk.conf opt-out)."
         ;;
     "")
-        # AUTO: certified release build. emulators/ is gitignored (like drivers/),
+        # AUTO: the default core. emulators/ is gitignored (like drivers/),
         # so a fresh clone fetches once and reuses the cached copy thereafter.
         mkdir -p ./emulators
-        if [ ! -f "./emulators/$CERT_RPCS3" ]; then
+        if [ ! -f "./emulators/$DEFAULT_RPCS3" ]; then
             say "${G}[ETK]${N} Fetching RPCS3 GTK Edition from the latest ETK release (~78MB, one-time)..."
-            curl -fL --retry 2 -o "./emulators/$CERT_RPCS3" "$RPCS3_RELEASE_BASE/$CERT_RPCS3" 2>/dev/null \
-                || { rm -f "./emulators/$CERT_RPCS3"; say "${Y}[ETK]${N} Could not fetch the GTK Edition (offline or asset missing) — stock RPCS3 stays active."; }
+            curl -fL --retry 2 -o "./emulators/$DEFAULT_RPCS3" "$RPCS3_RELEASE_BASE/$DEFAULT_RPCS3" 2>/dev/null \
+                || { rm -f "./emulators/$DEFAULT_RPCS3"; say "${Y}[ETK]${N} Could not fetch the GTK Edition (offline or asset missing) — stock RPCS3 stays active."; }
         fi
-        if [ -f "./emulators/$CERT_RPCS3" ]; then
-            got=$(sha256_of "./emulators/$CERT_RPCS3")
-            if [ -n "$got" ] && [ "$got" != "$CERT_RPCS3_SHA" ]; then
-                rm -f "./emulators/$CERT_RPCS3"
+        if [ -f "./emulators/$DEFAULT_RPCS3" ]; then
+            got=$(sha256_of "./emulators/$DEFAULT_RPCS3")
+            if [ -n "$got" ] && [ "$got" != "$DEFAULT_RPCS3_SHA" ]; then
+                rm -f "./emulators/$DEFAULT_RPCS3"
                 say "${Y}[ETK]${N} GTK Edition FAILED sha256 verification — refusing to stage (stock stays active)."
             else
-                RPCS3_STAGE_SRC="./emulators/$CERT_RPCS3"
+                RPCS3_STAGE_SRC="./emulators/$DEFAULT_RPCS3"
             fi
         fi
         ;;
@@ -3196,7 +3221,7 @@ elif [ "$RPCS3_STAGE_MODE" = "stock" ]; then
 else
     # Staging FAILED (fetch 404 / sha refusal / dev path missing). NEVER
     # downgrade a staged rig on a failure — the rm here used to fire on this
-    # path too, and on 2026-08-27 an AUTO fetch-fail (CERT pin named a retired
+    # path too, and on 2026-08-27 an AUTO fetch-fail (the pin named a retired
     # core) silently degraded the whole rig to stock RPCS3 for an entire
     # evening of unattributable sessions. Keep whatever is staged; be loud.
     PREV_SRC=$(ssh $RIG_SSH "head -n1 /storage/rpcs3/rpcs3-sa.custom.src 2>/dev/null" 2>/dev/null | tr -d '\r')
@@ -3205,23 +3230,50 @@ else
     else
         say "${R}[ETK] RPCS3 staging FAILED and NO custom build is staged — the next boot runs STOCK${N}"
         say "${R}[ETK] ROCKNIX RPCS3: no fork nets, no per-title cores, unattributable ledger rows.${N}"
-        say "${R}[ETK] Fix the CERT pin / etk.conf RPCS3_APPIMAGE and re-run install.${N}"
+        say "${R}[ETK] Fix CORE_CATALOG / etk.conf RPCS3_APPIMAGE and re-run install.${N}"
     fi
 fi
 
-# --- STEP 6.552: PER-TITLE CORE CATALOG (multigame lane, A/B tooling) ---
-# Host ./emulators/*.AppImage IS the catalog (the drivers/ model): every build
-# there is staged to the CARD ($ETK_ROOT/emulators — NOT UFS /storage, the
+# --- STEP 6.552: PER-TITLE CORE CATALOG (TUNING > CORE) ---
+# Host ./emulators/*.AppImage IS the rig's catalog (the drivers/ model): every
+# build there is staged to the CARD ($ETK_ROOT/emulators — NOT UFS /storage, the
 # 2026-07-04 ENOSPC lesson; note $ETK_ROOT/cores is the COREDUMP dir) and
-# offered per-title in Pitstop TUNING > CORE. Mirror-with-GC; a core still
-# pinned in core_map.tsv is never pruned (the Turnip prune-the-selection
-# lesson, bitten twice 2026-07-04). Nothing is fetched from releases: this is
-# operator A/B tooling, not a distribution channel — the only SHIPPED emulator
-# remains the certified rpcs3-sa.custom staged above. The certified AppImage in
-# emulators/ is itself part of the catalog (it's how a pin gets un-A/B'd
-# without a reinstall). Kill-switch ETK_CORE_SWAP=0 skips catalog + wrapper.
+# offered per-title in Pitstop TUNING > CORE beside `default` and `stock`.
+# Mirror-with-GC; a core still pinned in core_map.tsv is never pruned (the
+# Turnip prune-the-selection lesson, bitten twice 2026-07-04).
+# THIS IS A DISTRIBUTION CHANNEL since 2026-12-02: CORE_CATALOG (STEP 6.55) is
+# published, so a fresh clone fetches every listed core it lacks from the
+# latest release, sha-verified like the drivers at STEP 6.5 — a user gets the
+# default AND the previous release's core for regression testing. A local copy
+# is left alone (an operator re-mint legitimately differs); only bytes pulled
+# off the network are checked. Builds the operator adds (rpcs3-EXP-* probes,
+# A/B candidates) ride along host-side; retire one with `mv` into
+# emulators/retired/. The rig-wide etk.conf opt-out (RPCS3_APPIMAGE="stock")
+# fetches nothing: the wrapper is unbound there, so a catalog would be inert.
+# Kill-switch ETK_CORE_SWAP=0 skips catalog + wrapper.
 rig_toast 68 "RPCS3 core staging" || true
 if [ "${ETK_CORE_SWAP:-1}" = "1" ]; then
+    if [ "$RPCS3_STAGE_MODE" != "stock" ]; then
+        for cc in $CORE_CATALOG; do
+            [ -f "./emulators/$cc" ] && continue
+            rig_toast 69 "RPCS3 core staging" $ETK_TOAST_BULK_MS || true
+            say "${G}[ETK]${N} Fetching catalog core $cc from the latest ETK release (~78MB, one-time)..."
+            mkdir -p ./emulators
+            _part="./emulators/.$cc.part"
+            if curl -fL --retry 2 -o "$_part" "$RPCS3_RELEASE_BASE/$cc" 2>/dev/null; then
+                want=$(core_sha "$cc"); got=$(sha256_of "$_part")
+                if [ -n "$want" ] && [ "$got" = "$want" ]; then
+                    mv "$_part" "./emulators/$cc"
+                else
+                    rm -f "$_part"
+                    say "${Y}[ETK]${N} $cc FAILED sha256 verification — discarded (expected $want)."
+                fi
+            else
+                rm -f "$_part"
+                say "${Y}[ETK]${N} Could not fetch catalog core $cc (offline or asset missing) — skipping."
+            fi
+        done
+    fi
     ssh $RIG_SSH "mkdir -p $ETK_ROOT/emulators" 2>/dev/null
     CORE_KEEP=""
     core_staged=0
@@ -3234,7 +3286,7 @@ if [ "${ETK_CORE_SWAP:-1}" = "1" ]; then
             && { core_staged=$((core_staged + 1)); CORE_KEEP="$CORE_KEEP $b"; }
     done
     # Never prune a core the map still pins — an operator's pinned title must
-    # not silently fall back to certified because the host cache was cleaned.
+    # not silently fall back to the default because the host cache was cleaned.
     MAP_PINS=$(ssh $RIG_SSH "awk -F'\t' '!/^#/ && NF>=2 {print \$2}' $ETK_ROOT/emulators/core_map.tsv 2>/dev/null" 2>/dev/null)
     for p in $MAP_PINS; do CORE_KEEP="$CORE_KEEP $p"; done
     ssh $RIG_SSH "KEEP='$CORE_KEEP'; for f in $ETK_ROOT/emulators/*.AppImage; do [ -e \"\$f\" ] || continue; b=\$(basename \"\$f\"); case \" \$KEEP \" in *\" \$b \"*) : ;; *) rm -f \"\$f\";; esac; done; chmod +x $ETK_ROOT/emulators/*.AppImage 2>/dev/null" 2>/dev/null
@@ -3247,9 +3299,10 @@ ssh $RIG_SSH "ETK_CORE_SWAP='${ETK_CORE_SWAP:-1}' sh -s" > "$RPCS3_OUT_FILE" 2>&
     # --- PER-TITLE CORE LAUNCH WRAPPER (multigame lane) ---
     # Bound over /usr/bin/rpcs3-sa INSTEAD of the AppImage when present: it
     # resolves the title serial from the launch argv, maps it through
-    # core_map.tsv (card), and execs the pinned core — or the certified
-    # default. Launch-cadence (no reboot per swap), fail-soft everywhere: any
-    # resolution miss execs the certified core. Lives on UFS (tiny) so it is
+    # core_map.tsv (card), and execs the pinned core — a catalog AppImage, or
+    # `stock` (ROCKNIX's own rpcs3-sa via the bind script's handle) — or the
+    # default (CORE_CATALOG[0], staged as rpcs3-sa.custom). Launch-cadence (no reboot per swap), fail-soft everywhere: any
+    # resolution miss execs the default core. Lives on UFS (tiny) so it is
     # bindable at local-fs.target, before the game card stacks; the map and
     # catalog it reads are only needed at LAUNCH time, when the card is up.
 if [ "$ETK_CORE_SWAP" = "1" ]; then
@@ -3259,10 +3312,13 @@ cat << 'WRAP' > /storage/.config/etk-rpcs3-launch.sh
 # Generated by install.sh STEP 6.55 — do not hand-edit (reinstall regenerates).
 source /storage/games-internal/roms/etk/scripts/env.sh 2>/dev/null
 
-CERT=/storage/rpcs3/rpcs3-sa.custom
-TARGET="$CERT"
-TOKEN=$(head -n1 "$CERT.src" 2>/dev/null | tr -d '\t\r')
-[ -z "$TOKEN" ] && TOKEN="certified"
+DEFAULT=/storage/rpcs3/rpcs3-sa.custom
+TARGET="$DEFAULT"
+TOKEN=$(head -n1 "$DEFAULT.src" 2>/dev/null | tr -d '\t\r')
+[ -z "$TOKEN" ] && TOKEN="default"
+# ROCKNIX's own rpcs3-sa: the bind below hides it at /usr/bin/rpcs3-sa (that path
+# IS this wrapper), so etk-rpcs3-bind.sh keeps a handle on the squashfs original.
+STOCK_SA=/run/etk-rpcs3-stock/bin/rpcs3-sa
 
 # Serial from argv. PKG launches carry /game/<ID>/ in the boot path and ISO
 # names may carry an ID tag — the bare regex covers both; launcher files
@@ -3292,7 +3348,18 @@ fi
 
 if [ -n "$SERIAL" ] && [ -f "${RPCS3_CORE_MAP:-}" ]; then
     PICK=$(awk -F'\t' -v s="$SERIAL" '$1==s {print $2; exit}' "$RPCS3_CORE_MAP" 2>/dev/null)
-    if [ -n "$PICK" ] && [ "$PICK" != "certified" ] && [ -f "${RPCS3_CORES_DIR:-/dev/null}/$PICK" ]; then
+    if [ "$PICK" = "stock" ]; then
+        # STOCK pin (TUNING > CORE `stock`): exec the handle — never this wrapper
+        # itself (a handle that resolves here would loop). No handle = the default, logged.
+        if [ -x "$STOCK_SA" ] && ! [ "$STOCK_SA" -ef "$0" ]; then
+            TARGET="$STOCK_SA"
+            TOKEN="stock"
+        else
+            echo "[$(date '+%H:%M:%S.%N')] CORE WRAPPER: $SERIAL pins stock but the stock handle $STOCK_SA is missing — the default runs" >> "${TRIPWIRE_LOG:-/storage/etk_tripwire.log}" 2>/dev/null
+        fi
+    # Any pick that is not a staged core — `default`, a legacy `certified` row, a
+    # core since removed — runs the default.
+    elif [ -n "$PICK" ] && [ -f "${RPCS3_CORES_DIR:-/dev/null}/$PICK" ]; then
         chmod +x "$RPCS3_CORES_DIR/$PICK" 2>/dev/null
         TARGET="$RPCS3_CORES_DIR/$PICK"
         TOKEN="$PICK"
@@ -3367,7 +3434,7 @@ fi
     # stock when a custom build is staged — or the AppImage directly when the
     # wrapper is disabled (ETK_CORE_SWAP=0) — else unbind (idempotent; re-run
     # every boot since bind-mounts don't persist). The wrapper is only ever
-    # bound WITH a staged custom build: no certified core, no wrapper.
+    # bound WITH a staged custom build: no default core, no wrapper.
 cat << 'BIND' > /storage/.config/etk-rpcs3-bind.sh
 #!/bin/sh
 CUSTOM=/storage/rpcs3/rpcs3-sa.custom
@@ -3375,6 +3442,23 @@ WRAP=/storage/.config/etk-rpcs3-launch.sh
 ACTIVE=/usr/bin/rpcs3-sa
 if grep -q " $ACTIVE " /proc/mounts; then
     umount "$ACTIVE" 2>/dev/null || true
+fi
+# STOCK HANDLE (TUNING > CORE `stock`, 2026-12-02): ROCKNIX's own rpcs3-sa, kept
+# reachable for the launch wrapper's per-title stock pin although the bind below
+# hides it. A NON-recursive bind of /usr never carries the submounts under its
+# source, so $STOCK/bin/rpcs3-sa is the squashfs original even if taken while
+# something is bound over $ACTIVE; --make-private stops a later bind over $ACTIVE
+# from propagating into it (systemd mounts / shared). Taken before the bind
+# below, once per boot (/run is tmpfs), left alone by every re-bind, and taken in
+# every mode: the rig-wide RPCS3_APPIMAGE=stock opt-out binds nothing, so stock
+# runs as /usr/bin/rpcs3-sa itself and the handle is simply unused. All of /usr,
+# not the one file: the binary keeps its ../share and ../lib beside it.
+STOCK=/run/etk-rpcs3-stock
+if ! grep -q " $STOCK " /proc/mounts; then
+    mkdir -p "$STOCK"
+    if mount --bind /usr "$STOCK" 2>/dev/null; then
+        mount --make-private "$STOCK" 2>/dev/null || umount "$STOCK" 2>/dev/null
+    fi
 fi
 SRC=""
 [ -f "$CUSTOM" ] && SRC="$CUSTOM"
@@ -3438,7 +3522,7 @@ BIND_SRC=$(printf '%s' "$BIND_RAW" | cut -d'|' -f2)
 BIND_SHA=$(printf '%s' "$BIND_RAW" | cut -d'|' -f3)
 BIND_WRAP=$(printf '%s' "$BIND_RAW" | cut -d'|' -f4)
 BIND_PINS=$(printf '%s' "$BIND_RAW" | cut -d'|' -f5)
-say "${G}[ETK]${N} NEXT-BOOT BIND: rpcs3-sa -> ${BIND_LOADED:-unknown} | certified: ${BIND_SRC:-none} | wrapper: ${BIND_WRAP:-?} | per-title pins: ${BIND_PINS:-0}"
+say "${G}[ETK]${N} NEXT-BOOT BIND: rpcs3-sa -> ${BIND_LOADED:-unknown} | default: ${BIND_SRC:-none} | wrapper: ${BIND_WRAP:-?} | per-title pins: ${BIND_PINS:-0}"
 if [ "$RPCS3_STAGE_MODE" = "stock" ]; then
     [ "$BIND_LOADED" = "stock" ] \
         && say "${G}[ETK]${N} NEXT-BOOT BIND: stock resolution honors the etk.conf opt-out." \
@@ -4424,6 +4508,14 @@ PITLINKUSBREMOTE
         say "${G}[ETK]${N} Pitlink USB armed (etk-pitlink-usb.service; up at next boot when TOOLS > Pitlink is on — $(printf '%s' "$PLUSB_OUT" | grep -o 'active=[a-z]*'))"
     else
         say "${Y}[WARN] Pitlink USB did not verify ($(printf '%s' "$PLUSB_OUT" | tail -n1)) — the Engineer falls back to TCP (GTK_PITLINK_TCP).${N}"
+    fi
+    # The host end (usb_broker.py) claims the car's gadget with libusb. On a Linux host the
+    # device node is root-only until tools/pitlink/71-etk-pitlink.rules is in /etc/udev/rules.d,
+    # and the MCP tools then only say "connection reset" / "HELLO: no reply" (car12, 2026-12-02:
+    # the rule was lost with a host reinstall). Check it here; print the one-liner, never sudo.
+    if [ "$(uname -s)" = "Linux" ] && ! cmp -s ./tools/pitlink/71-etk-pitlink.rules /etc/udev/rules.d/71-etk-pitlink.rules 2>/dev/null; then
+        say "${Y}[WARN] Pitlink: this computer lacks the current udev rule, so only root can open the car's USB link. Install it once:${N}"
+        say "       sudo install -m 0644 tools/pitlink/71-etk-pitlink.rules /etc/udev/rules.d/ && sudo udevadm control --reload && sudo udevadm trigger --subsystem-match=usb"
     fi
 else
     ssh $RIG_SSH "systemctl disable etk-pitlink-usb.service >/dev/null 2>&1; rm -f /storage/.config/system.d/etk-pitlink-usb.service; systemctl daemon-reload" 2>/dev/null

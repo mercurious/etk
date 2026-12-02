@@ -92,8 +92,8 @@ _manifest() {  # <key> <field>
 }
 CERT_KNAME=$(_manifest kernel asset)
 CERT_ANAME=$(_manifest rpcs3 asset)
-# the cumulative driver catalog the card bakes (install.sh CERTIFIED_BUILDS)
-CERT_DRIVERS=$(sed -n 's/^CERTIFIED_BUILDS="\(.*\)"$/\1/p' install.sh | head -1)
+# the driver catalog the card bakes: [stable default, dev arm] (install.sh DRIVER_CATALOG)
+CERT_DRIVERS=$(sed -n 's/^DRIVER_CATALOG="\(.*\)"$/\1/p' install.sh | head -1)
 
 # ---------------------------------------------------------------------------
 phase_checkouts() {
@@ -141,6 +141,11 @@ git -C "$HOME/rpcs3" remote get-url origin >/dev/null 2>&1 \
     || git -C "$HOME/rpcs3" remote add origin https://github.com/ARMSX2/ARMSX3.git
 # --recurse-submodules=no: containers re-own .git/modules as root (Leapfrog 2026-08-20)
 git -C "$HOME/rpcs3" fetch -q --recurse-submodules=no --tags armsx3
+# ...and upstream RPCS3 as `upstream`: since 0.12.0 the core sits on upstream RPCS3
+# (fecb84e14), which upstream's 2026-06 history rewrite left OUT of ARMSX3's history.
+git -C "$HOME/rpcs3" remote get-url upstream >/dev/null 2>&1 \
+    || git -C "$HOME/rpcs3" remote add upstream https://github.com/RPCS3/rpcs3.git
+git -C "$HOME/rpcs3" fetch -q --recurse-submodules=no upstream
 git -C "$HOME/rpcs3" cat-file -e "$BASE^{commit}" || { echo "BASE $BASE not in ~/rpcs3" >&2; exit 1; }
 # Park at BASE only when clean; a dirty tree is the lane's resting state and
 # preflight judges it (it banks the diff — never discard it here).

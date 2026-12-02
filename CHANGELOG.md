@@ -4,6 +4,21 @@ All notable changes to the ETK are documented here. This project adheres to [Sem
 
 ## [Unreleased]
 
+- **Flip 2 internal mic on ROCKNIX 20261202:** ROCKNIX now ships the built-in mic itself (our
+  upstream fix). The installer reports `Flip 2 internal mic: native (ROCKNIX)` and removes
+  the kit's own mic overlay instead of warning that it is stale; the card image leaves it out
+  on that base. On ROCKNIX 20261101 the kit's mic setup installs as before.
+- **Two of each: Turnip drivers and RPCS3 cores.** A release now ships two Turnip drivers (the
+  stable default and the latest dev build) instead of every driver so far, and two RPCS3
+  cores: the default and the previous release's, kept for regression testing. The installer
+  fetches both cores into TUNING > CORE. Older drivers stay downloadable from the older
+  releases. A rig that had picked a driver that is no longer shipped runs stock Turnip after the
+  next install, and the DRIVER tab says so; pick a build and reboot.
+- **TUNING > CORE: `default` and `stock`.** The certification label is gone: the first core is
+  simply the `default`, shown with its version (`default (0.10.1)`), and the other cores are
+  listed by version. A title can now also be pinned to ROCKNIX's own RPCS3 (`stock`). A title
+  pinned to `certified` before runs the default. Changes apply at the next launch.
+
 ## [0.11.0] - 2026-11-01 — OpenABL Edition
 
 Certified stack: RPCS3 **GTK Edition 0.10.1** (ARMSX3 1.0.4, `8290349e5`) ·

@@ -87,9 +87,10 @@ export ETK_OS_GUARD="${ETK_OS_GUARD:-1}"
 # wrapper over /usr/bin/rpcs3-sa that resolves serial -> core AppImage via
 # core_map.tsv and execs it (launch-cadence, no reboot). Behavior-neutral
 # until a title is pinned in Pitstop TUNING > CORE: an empty map always execs
-# the certified default. A/B tooling — nothing ships pinned, and the catalog
-# is operator-staged (host emulators/*.AppImage), never fetched. Set 0 to
-# disable (kill-switch: certified AppImage binds directly, no wrapper).
+# the default core (install.sh CORE_CATALOG[0]). Nothing ships pinned; the
+# catalog is the release's cores (install.sh fetches them) plus host
+# emulators/*.AppImage, plus `stock`. Set 0 to
+# disable (kill-switch: the default AppImage binds directly, no wrapper).
 export ETK_CORE_SWAP="${ETK_CORE_SWAP:-1}"
 # Community patch fetch (multigame lane, default-ON): install.sh refreshes the
 # rig's RPCS3 community patch file (patches/patch.yml) from the same official
@@ -348,7 +349,7 @@ export ACTIVE_CORE_FILE="$TELEMETRY_DIR/active_core.txt"
 # stock, no wrapper ran this boot and ACTIVE_CORE_FILE is a corpse (2026-08-27:
 # 17 stock sessions stamped core=0.8.5 off a marker that had rotted at 14:40).
 export RPCS3_LOADED_FILE="/storage/rpcs3/loaded"
-export RPCS3_CERT_SRC_FILE="/storage/rpcs3/rpcs3-sa.custom.src"
+export RPCS3_DEFAULT_SRC_FILE="/storage/rpcs3/rpcs3-sa.custom.src"
 
 # Community patch surface (multigame lane §3 — NOT a new patch system; RPCS3
 # ships the framework, ETK only surfaces it). Pitstop TUNING > PATCH writes
@@ -412,7 +413,7 @@ etk_stack_tag() {
 etk_rpcs3_core_tag() {
     # Which RPCS3 core the session ACTUALLY launched (wrapper-stamped marker;
     # see ACTIVE_CORE_FILE). Absent marker = pre-wrapper rig or stock opt-out
-    # = the certified default. Compaction mirrors Pitstop's _core_label.
+    # = the default core. Compaction mirrors Pitstop's _core_label.
     #
     # HONESTY GATES (2026-08-27 stock-bind incident: the wrapper was unbound,
     # the marker rotted at 14:40, and 17 straight STOCK sessions were stamped
@@ -430,7 +431,7 @@ etk_rpcs3_core_tag() {
     fi
     _stale=""
     if [ "$_loaded" = "custom" ]; then
-        _c=$(head -n1 "${RPCS3_CERT_SRC_FILE:-/storage/rpcs3/rpcs3-sa.custom.src}" 2>/dev/null | tr -d '\t\r ')
+        _c=$(head -n1 "${RPCS3_DEFAULT_SRC_FILE:-/storage/rpcs3/rpcs3-sa.custom.src}" 2>/dev/null | tr -d '\t\r ')
     else
         _c=$(head -n1 "$ACTIVE_CORE_FILE" 2>/dev/null | tr -d '\t\r ')
         _ss="${SHM_DIR:-/dev/shm/etk_shm}/session_start.txt"
@@ -439,13 +440,13 @@ etk_rpcs3_core_tag() {
             [ "$_d" -gt 120 ] && _stale="?stale"
         fi
     fi
-    [ -z "$_c" ] && _c="certified"
+    [ -z "$_c" ] && _c="default"
     _c=$(printf '%s' "$_c" | sed -e 's/\.AppImage$//' \
                                  -e 's/^rpcs3[-_]*//' \
                                  -e 's/^etk[-_]*//' \
                                  -e 's/^gtk-edition[-_]*//' \
                                  -e 's/_linux_aarch64$//')
-    [ -z "$_c" ] && _c="certified"
+    [ -z "$_c" ] && _c="default"
     printf 'core=%s%s' "$_c" "$_stale"
 }
 

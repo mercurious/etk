@@ -16,7 +16,7 @@
 #   - etk.conf              KERNEL_IMAGE   -> strict kernel version-only pattern
 #   - os-install build      KERNEL default -> strict kernel version-only pattern
 #   - drivers/*.so                         -> feature-word denylist
-#   - install.sh            CERT_RPCS3 / CERTIFIED_BUILDS -> feature-word denylist
+#   - install.sh            CORE_CATALOG / DRIVER_CATALOG -> feature-word denylist
 #
 # Local (gitignored) config lives in the main checkout; resolved via
 # $ETK_DEPLOY_ROOT -> repo root -> $HOME/etk. A missing input SKIPs (not fails),
@@ -48,6 +48,13 @@ find_local() {
     done
     return 1
 }
+
+# install.sh pins, read as DATA (install.sh is never sourced): a quoted VAR="..."
+# literal, and a driver_sha()/core_sha() case arm ("    <name>) echo "<sha>" ;;").
+# There is no separate certified pin (operator 2026-12-02): the default core is
+# CORE_CATALOG's first entry, the default driver DRIVER_CATALOG's.
+_iv()   { sed -n "s/^$1=\"\(.*\)\"$/\1/p" "$REPO_ROOT/install.sh" 2>/dev/null | head -1; }
+_iarm() { sed -n "s/^    $1) echo \"\([0-9a-f]*\)\" ;;.*/\1/p" "$REPO_ROOT/install.sh" 2>/dev/null | head -1; }
 
 # Strict: a shipping KERNEL artifact must be KERNEL.rocknix-gtk-<8digits>-<ver>
 # with <ver> = digits and dots only (0.2, 1, 1.4.0) — never a feature word. The
@@ -93,14 +100,28 @@ if ETKCONF=$(find_local etk.conf); then
         check_kernel_versiononly "etk.conf KERNEL_IMAGE" "$KI"
         [ -f "$KI" ] || skip "etk.conf KERNEL_IMAGE points at a missing file: $KI"
     fi
-    # A dev-override here means this host is NOT installing the certified AUTO
+    # A dev-override here means this host is NOT installing the default AUTO
     # lane — legitimate mid-campaign, wrong posture at a cut. Surface it.
     RAI=$(grep -E '^[[:space:]]*RPCS3_APPIMAGE=' "$ETKCONF" | tail -1 \
          | cut -d= -f2- | sed -e 's/"//g' -e "s/'//g" -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//')
     case "$RAI" in
         ""|stock) : ;;
-        *) printf "  ${c_warn}NOTE${c_off}: etk.conf RPCS3_APPIMAGE dev-override active (%s) — this host installs THAT build, not the certified AUTO lane; revert to \"\" before cutting\n" "$(basename "$RAI")" ;;
+        *) printf "  ${c_warn}NOTE${c_off}: etk.conf RPCS3_APPIMAGE dev-override active (%s) — this host installs THAT build, not the default AUTO lane; revert to \"\" before cutting\n" "$(basename "$RAI")" ;;
     esac
+    # The forge core artifact names its base ("_<lineage>-<sha>_"); it must be
+    # the PINNED base. 0.12.0 re-pinned b19cedaaf -> fecb84e14 (upstream rewrote
+    # history; same tree), and a stale name would mint a core claiming a base
+    # no node can fetch.
+    FB=$(sed -n 's/^FORGE_RPCS3_BASE="\(.*\)"$/\1/p' "$ETKCONF" | tail -1)
+    FA=$(sed -n 's/^FORGE_RPCS3_ARTIFACT="\([^"]*\)".*$/\1/p' "$ETKCONF" | tail -1)
+    if [ -z "$FB" ] || [ -z "$FA" ]; then
+        skip "etk.conf FORGE_RPCS3_BASE/FORGE_RPCS3_ARTIFACT not set"
+    else
+        case "$FA" in
+            *"-${FB}_"*) ok "FORGE_RPCS3_ARTIFACT carries the pinned base $FB" ;;
+            *) bad "FORGE_RPCS3_ARTIFACT ($FA) does not carry FORGE_RPCS3_BASE $FB" ;;
+        esac
+    fi
 else
     skip "etk.conf not found (ok in CI / fresh clone)"
 fi
@@ -122,20 +143,21 @@ for so in "$REPO_ROOT"/drivers/*.so; do
 done
 [ "$found_drv" = 1 ] || skip "no drivers/*.so found"
 
-# D. install.sh certified emulator/driver asset names
+# D. install.sh catalog emulator/driver asset names
 if [ -f "$REPO_ROOT/install.sh" ]; then
-    CR=$(grep -E '^CERT_RPCS3=' "$REPO_ROOT/install.sh" | tail -1 | sed -E 's/^[^=]*=//; s/^"//; s/".*$//')
-    [ -n "$CR" ] && check_no_feature_words "install.sh CERT_RPCS3" "$CR"
-    CB=$(grep -E '^CERTIFIED_BUILDS=' "$REPO_ROOT/install.sh" | tail -1 | sed -E 's/^[^=]*=//; s/^"//; s/".*$//')
+    for CR in $(_iv CORE_CATALOG); do
+        check_no_feature_words "install.sh CORE_CATALOG" "$CR"
+    done
+    CB=$(grep -E '^DRIVER_CATALOG=' "$REPO_ROOT/install.sh" | tail -1 | sed -E 's/^[^=]*=//; s/^"//; s/".*$//')
     for cb in $CB; do
-        [ -n "$cb" ] && check_no_feature_words "install.sh CERTIFIED_BUILDS" "$cb"
+        [ -n "$cb" ] && check_no_feature_words "install.sh DRIVER_CATALOG" "$cb"
     done
 else
     skip "install.sh not found"
 fi
 
 # E. gtk_stack.json manifest — the self-update lane's pins must be in
-# LOCKSTEP with install.sh's CERT pins (two sources, one truth: a drifted
+# LOCKSTEP with install.sh's catalog defaults (two sources, one truth: a drifted
 # manifest ships couch users a different stack than the host lane installs).
 # Also enforces the five-asset release contract: the kernel asset named in
 # the manifest must ship on the release like the other four.
@@ -145,16 +167,16 @@ if [ -f "$MANIFEST" ] && [ -f "$REPO_ROOT/install.sh" ]; then
     M_RPCS3_SHA=$(python3 -c "import json;print(json.load(open('$MANIFEST'))['rpcs3']['sha256'])" 2>/dev/null)
     M_TURNIP=$(python3 -c "import json;print(json.load(open('$MANIFEST'))['turnip']['asset'])" 2>/dev/null)
     M_KERNEL=$(python3 -c "import json;print(json.load(open('$MANIFEST'))['kernel']['asset'])" 2>/dev/null)
-    I_RPCS3=$(grep -E '^CERT_RPCS3=' "$REPO_ROOT/install.sh" | tail -1 | sed -E 's/^[^=]*=//; s/^"//; s/".*$//')
-    I_RPCS3_SHA=$(grep -E '^CERT_RPCS3_SHA=' "$REPO_ROOT/install.sh" | tail -1 | sed -E 's/^[^=]*=//; s/^"//; s/".*$//')
+    I_RPCS3=$(_iv CORE_CATALOG | awk '{print $1}')
+    I_RPCS3_SHA=$(_iarm "$I_RPCS3")
     if [ "$M_RPCS3" = "$I_RPCS3" ] && [ "$M_RPCS3_SHA" = "$I_RPCS3_SHA" ]; then
-        ok "gtk_stack.json rpcs3 pin matches install.sh CERT_RPCS3"
+        ok "gtk_stack.json rpcs3 pin matches install.sh CORE_CATALOG[0] (the default)"
     else
-        bad "gtk_stack.json rpcs3 pin DRIFTED from install.sh CERT_RPCS3 ($M_RPCS3 vs $I_RPCS3)"
+        bad "gtk_stack.json rpcs3 pin DRIFTED from install.sh CORE_CATALOG[0] ($M_RPCS3 vs $I_RPCS3)"
     fi
-    if grep -qE "^CERTIFIED_BUILDS=.*$M_TURNIP" "$REPO_ROOT/install.sh" \
+    if grep -qE "^DRIVER_CATALOG=.*$M_TURNIP" "$REPO_ROOT/install.sh" \
        && grep -q "$(python3 -c "import json;print(json.load(open('$MANIFEST'))['turnip']['sha256'])" 2>/dev/null)" "$REPO_ROOT/install.sh"; then
-        ok "gtk_stack.json turnip pin matches install.sh CERTIFIED_BUILDS"
+        ok "gtk_stack.json turnip pin matches install.sh DRIVER_CATALOG"
     else
         bad "gtk_stack.json turnip pin DRIFTED from install.sh (asset or sha missing there)"
     fi
@@ -171,7 +193,7 @@ echo
 # Every check above validates NAMES and cross-file CONSISTENCY. None of them
 # asked whether the thing being pinned is real. That blind spot shipped three
 # separate defects, all found the same night (2026-08-06):
-#   1. install.sh CERTIFIED_BUILDS pinned etk_turnip_rocknix_26.1.6_gtk_0.6.so,
+#   1. install.sh DRIVER_CATALOG pinned etk_turnip_rocknix_26.1.6_gtk_0.6.so,
 #      which 404s on releases/latest — every fresh install silently fail-softed
 #      to stock Turnip. gtk_stack.json agreed with install.sh, so the existing
 #      lockstep check passed them both.
@@ -196,129 +218,148 @@ if [ -f "$REPO_ROOT/os-install/build/build_gtk_image_v2.sh" ]; then
         [ -n "$_d" ] && _probe_local "image lane $v default" "$_d"
     done
 fi
-for cb in $(sed -n 's/^CERTIFIED_BUILDS="\(.*\)"$/\1/p' "$REPO_ROOT/install.sh" | head -1); do
-    _probe_local "install.sh CERTIFIED_BUILDS" "/etk/drivers/$cb"
+for cb in $(sed -n 's/^DRIVER_CATALOG="\(.*\)"$/\1/p' "$REPO_ROOT/install.sh" | head -1); do
+    _probe_local "install.sh DRIVER_CATALOG" "/etk/drivers/$cb"
 done
-_CERT=$(sed -n 's/^CERT_RPCS3="\(.*\)"$/\1/p' "$REPO_ROOT/install.sh" | head -1)
-# ZERO-SOURCE GATE (2026-08-27 stock-nuke): install.sh AUTO has exactly two
-# sources for the certified core — the local emulators/ copy, then the
-# releases/latest asset. ef062b5 pinned an artifact that was never published,
+_CC=$(_iv CORE_CATALOG)
+_DEF=$(printf '%s' "$_CC" | awk '{print $1}')
+# ZERO-SOURCE GATE (2026-08-27 stock-nuke): install.sh has exactly two sources
+# for every CORE_CATALOG core — the local emulators/ copy, then the
+# releases/latest asset (AUTO for the default at STEP 6.55, the catalog fetch at
+# STEP 6.552 for the rest). ef062b5 pinned an artifact that was never published,
 # the 0.9.0.1 mint retired the local copy, and BOTH lanes went dark: the next
 # install deleted rpcs3-sa.custom and the rig silently ran stock all evening.
 # The old shape of this check soft-SKIPPED both conditions ("expected until
 # this cut publishes" / "ok in fresh clone"). On a host whose catalog is
-# populated (= a deploy host, not a fresh clone/CI), a cert pin with no local
-# copy is survivable only if the release actually serves it — so:
-# local miss + non-200 = FAIL; local miss + offline = FAIL (unprovable).
-_CERT_NCORES=$(ls "$REPO_ROOT"/emulators/*.AppImage 2>/dev/null | wc -l | tr -d ' ')
-_CERT_LOCAL=0; [ -n "$_CERT" ] && [ -f "$REPO_ROOT/emulators/$_CERT" ] && _CERT_LOCAL=1
+# populated (= a deploy host, not a fresh clone/CI), a catalog core with no local
+# copy is survivable only if the release actually serves it — so, per entry:
+# local miss + not an asset = FAIL; local miss + offline = FAIL (unprovable).
+# A core staged locally but not yet published is fine until the cut uploads it
+# (etk-dossiers/release_v<ver>/draft.sh uploads the whole CORE_CATALOG).
+_NCORES=$(ls "$REPO_ROOT"/emulators/*.AppImage 2>/dev/null | wc -l | tr -d ' ')
 # Asks the API for releases/latest's asset LIST — never the download URL.
-# The old probe (curl -L of releases/latest/download/$_CERT) pulled the full
+# The old probe (curl -L of releases/latest/download/$_DEF) pulled the full
 # ~78 MB AppImage and bumped its public download_count on every forge, which
 # is the only usage signal the release has (2026-10-02). Asset absent from the
 # list = the 404 install.sh would hit; API unreachable/rate-limited = 000.
-if [ -n "$_CERT" ] && command -v curl >/dev/null 2>&1; then
+if [ -n "$_CC" ] && command -v curl >/dev/null 2>&1; then
     _rel=$(curl -s -m 20 -w '\n%{http_code}' \
         -H 'Accept: application/vnd.github+json' \
         "https://api.github.com/repos/mercurious/etk/releases/latest" 2>/dev/null || echo 000)
-    _code=$(printf '%s\n' "$_rel" | tail -n 1)
-    case "$_code" in
-        200) printf '%s\n' "$_rel" | grep -qF "\"name\": \"$_CERT\"" || _code=404 ;;
-        403|429) _code=000 ;;
-    esac
-    case "$_code" in
-        200) ok "CERT_RPCS3 is an asset of releases/latest (API asset list)" ;;
-        000) if [ "$_CERT_LOCAL" = 0 ] && [ "$_CERT_NCORES" -gt 0 ]; then
-                 bad "CERT_RPCS3 has NO local copy and the GitHub API is unreachable/rate-limited — zero provable sources ($_CERT)"
-             else
-                 skip "CERT_RPCS3 reachability: GitHub API unreachable/rate-limited (local copy covers installs)"
-             fi ;;
-        *)   if [ "$_CERT_LOCAL" = 0 ] && [ "$_CERT_NCORES" -gt 0 ]; then
-                 bad "CERT_RPCS3: HTTP $_code on releases/latest AND no local copy — install.sh AUTO has ZERO sources (the 2026-08-27 stock-nuke condition)"
-             else
-                 skip "CERT_RPCS3 returns HTTP $_code on releases/latest — expected until this cut publishes (local copy covers installs)"
-             fi ;;
-    esac
+    _relcode=$(printf '%s\n' "$_rel" | tail -n 1)
+    case "$_relcode" in 403|429) _relcode=000 ;; esac
+    for _c in $_CC; do
+        _lbl="CORE_CATALOG core"; [ "$_c" = "$_DEF" ] && _lbl="default core (CORE_CATALOG[0])"
+        _code=$_relcode
+        [ "$_code" = 200 ] && { printf '%s\n' "$_rel" | grep -qF "\"name\": \"$_c\"" || _code=404; }
+        _local=0; [ -f "$REPO_ROOT/emulators/$_c" ] && _local=1
+        case "$_code" in
+            200) ok "$_lbl is an asset of releases/latest (API asset list): $_c" ;;
+            000) if [ "$_local" = 0 ] && [ "$_NCORES" -gt 0 ]; then
+                     bad "$_lbl has NO local copy and the GitHub API is unreachable/rate-limited — zero provable sources ($_c)"
+                 else
+                     skip "$_lbl reachability: GitHub API unreachable/rate-limited (local copy covers installs): $_c"
+                 fi ;;
+            *)   if [ "$_local" = 0 ] && [ "$_NCORES" -gt 0 ]; then
+                     bad "$_lbl: HTTP $_code on releases/latest AND no local copy — install.sh has ZERO sources for $_c (the 2026-08-27 stock-nuke condition)"
+                 else
+                     skip "$_lbl not on releases/latest (HTTP $_code) — expected until this cut publishes (local copy covers installs): $_c"
+                 fi ;;
+        esac
+    done
 fi
 
 echo
 # --------------------------------------------------------------------------
-# TWO CATALOGS, TWO DIFFERENT RULES (operator, 2026-08-10)
+# TWO CATALOGS, ONE RULE: THE RELEASE SHIPS [DEFAULT, ONE MORE] (operator, 2026-12-02)
 # --------------------------------------------------------------------------
-# TURNIP is CUMULATIVE — a user must be able to DOWNGRADE. Each cut adds the
-# latest stable plus one pre-release; nothing is removed. This only works
-# because every listed driver also ships as a release ASSET: install.sh fetches
-# from releases/latest/download, so dropping a driver from the asset set makes
-# it unfetchable for every fresh install, not merely unrecommended. The FIRST
-# entry is the certified default and must equal the manifest's turnip pin —
-# that is what self-update and the flashable card take, so a pre-release
-# sitting there would make devel the default for every new user.
+# Supersedes the 2026-08-10 rules (Turnip CUMULATIVE, cores never published,
+# capped at 3 since 2026-11-03). Reason: cut the number of binaries each
+# release distributes. Older drivers and cores stay downloadable from the older
+# releases that carried them.
 #
-# RPCS3 CORES are the opposite: capped at TWO, host-side A/B tooling, and never
-# published (install.sh STEP 6.552 — "not a distribution channel"). Exactly one
-# emulator ships, the certified AppImage.
+# TURNIP = exactly two drivers: [default stable, latest dev]. The FIRST is the
+# default and must equal the manifest's turnip pin — that is what
+# self-update and the flashable card take, so a pre-release sitting there would
+# make devel the default for every new user. The SECOND is the dev arm: a
+# labelled pre-release (-rc/-devel/-beta/-alpha) or a newer Mesa minor series
+# than the default (26.2.8 + 26.3.1 is a valid pair). Both ship as release
+# ASSETS (install.sh fetches from releases/latest/download), so both must be
+# staged here and pinned by driver_sha().
+#
+# RPCS3 CORES = install.sh CORE_CATALOG: 1-2 AppImages, [the default, the
+# previous release's default kept for regression tests], + STOCK (ROCKNIX's own
+# rpcs3-sa, shipped by the OS — nothing distributed). The first is the default
+# and must equal the manifest's rpcs3 pin; every entry is pinned by core_sha()
+# and has a source (the zero-source gate above). rpcs3-EXP-* probes are never
+# in it. Other cores in host emulators/ are this host's own (staged to its
+# rigs, never published): NOTEd, not counted.
 #
 # Gated because the driver pins drifted for two releases: FORGE_TURNIP_VERS had
-# already moved to the new pair while CERTIFIED_BUILDS, the manifest, the image
+# already moved to the new pair while DRIVER_CATALOG, the manifest, the image
 # lane and the PowerShell port all still named the old one, and nothing
 # compared them.
-echo "-- catalogs: turnip cumulative, cores capped at 3 --"
-_CB=$(sed -n 's/^CERTIFIED_BUILDS="\(.*\)"$/\1/p' "$REPO_ROOT/install.sh" | head -1)
+echo "-- catalogs: two Turnip drivers, the core catalog --"
+_CB=$(_iv DRIVER_CATALOG)
 _JT=$(sed -n '/"turnip": {/,/}/p' "$REPO_ROOT/config/gtk_stack.json" \
     | sed -n 's/.*"asset": "\([^"]*\)".*/\1/p' | head -1)
 _first=$(printf '%s' "$_CB" | awk '{print $1}')
-_n=0; _pre=0
-for _d in $_CB; do
-    _n=$((_n + 1))
-    case "$_d" in *-rc[0-9]*|*-devel*|*-beta*|*-alpha*) _pre=$((_pre + 1)) ;; esac
-done
-[ "$_n" -ge 2 ] && ok "turnip catalog has $_n entries (cumulative — downgrade path intact)" \
-                || bad "turnip catalog has $_n entry; the catalog is cumulative, older drivers must stay"
-[ "$_pre" -ge 1 ] && ok "catalog carries $_pre pre-release build(s)" \
-                  || bad "catalog carries no pre-release — the forward A/B arm is gone"
-case "$_first" in
-    *-rc[0-9]*|*-devel*|*-beta*|*-alpha*)
-        bad "first entry is a PRE-RELEASE ($_first) — the default must be stable" ;;
-    *)  ok "certified default is a stable build ($_first)" ;;
-esac
-[ "$_JT" = "$_first" ] && ok "manifest turnip pin == the certified default" \
-                       || bad "manifest pin ($_JT) != CERTIFIED_BUILDS[0] ($_first)"
-# Every catalog entry must be staged AND known to driver_sha, or a downgrade
-# fetch either 404s or cannot be verified. The sha gate below only ever covered
-# the manifest's primary — that hole nearly shipped a re-minted rc3.
+_second=$(printf '%s' "$_CB" | awk '{print $2}')
+_n=$(printf '%s\n' $_CB | grep -c .)
+_is_pre() { case "$1" in *-rc[0-9]*|*-devel*|*-beta*|*-alpha*) return 0 ;; esac; return 1; }
+_series() {  # etk_turnip_rocknix_26.3.1_gtk_0.9.so -> 26003 (major*1000 + minor)
+    printf '%s' "$1" | sed -n 's/^etk_turnip_[a-z]*_\([0-9][0-9]*\)\.\([0-9][0-9]*\)\..*/\1 \2/p' \
+        | awk '{print $1 * 1000 + $2}'
+}
+[ "$_n" -eq 2 ] && ok "turnip catalog is exactly two drivers: [stable default, dev arm]" \
+                || bad "turnip catalog has $_n entries — exactly two ship, [latest stable, latest dev]; older drivers stay on older releases"
+if _is_pre "$_first"; then bad "first entry is a PRE-RELEASE ($_first) — the default must be stable"
+else ok "default driver is a stable build ($_first)"; fi
+[ "$_JT" = "$_first" ] && ok "manifest turnip pin == the default driver" \
+                       || bad "manifest pin ($_JT) != DRIVER_CATALOG[0] ($_first)"
+if [ -n "$_second" ]; then
+    _s1=$(_series "$_first"); _s2=$(_series "$_second")
+    if _is_pre "$_second"; then ok "dev arm is a pre-release ($_second)"
+    elif [ -n "$_s1" ] && [ -n "$_s2" ] && [ "$_s2" -gt "$_s1" ]; then ok "dev arm is a newer Mesa series than the default ($_second)"
+    else bad "second entry ($_second) is not a dev arm — it must be a -rc/-devel/-beta/-alpha build or a newer Mesa minor series than $_first"; fi
+fi
+# Every catalog entry must be staged AND known to driver_sha, or its fetch
+# either 404s or cannot be verified (the sha match is checked further down).
 for _d in $_CB; do
     _miss=""
     [ -f "$REPO_ROOT/drivers/$_d" ] || _miss="not staged"
-    grep -q "    $_d)" "$REPO_ROOT/install.sh" || _miss="${_miss:+$_miss, }no driver_sha arm"
+    [ -n "$(_iarm "$_d")" ] || _miss="${_miss:+$_miss, }no driver_sha arm"
     [ -z "$_miss" ] && ok "catalog: $_d" || bad "catalog: $_d — $_miss"
 done
-# The cap counts SHIPPING-CLASS cores. rpcs3-EXP-* probes are declared
-# experiments (the Aug-06 perturb fleet convention): campaign-transient,
-# never certified, never published — they ride the catalog only to reach
-# TUNING > CORE. Exempt from the cap but NOTEd loudly so a forgotten probe
-# can't squat silently (2026-08-27: the EXP-maskoff mint ended
+_cn=$(printf '%s\n' $_CC | grep -c .)
+if [ "$_cn" -ge 1 ] && [ "$_cn" -le 2 ]; then ok "core catalog: $_cn AppImage(s) + stock (ROCKNIX's own, ships with the OS)"
+else bad "core catalog has $_cn AppImages — 1-2 ship: [the default, the previous release's]"; fi
+_JR=$(sed -n '/"rpcs3": {/,/}/p' "$REPO_ROOT/config/gtk_stack.json" | sed -n 's/.*"asset": "\([^"]*\)".*/\1/p' | head -1)
+[ "$_JR" = "$_DEF" ] && ok "manifest rpcs3 pin == CORE_CATALOG[0] (the default)" \
+                      || bad "manifest rpcs3 pin ($_JR) != CORE_CATALOG[0] (${_DEF:-none})"
+for _c in $_CC; do
+    case "$_c" in
+        rpcs3-EXP-*) bad "core catalog: $_c is a probe — rpcs3-EXP-* builds are never published" ;;
+        *) [ -n "$(_iarm "$_c")" ] && ok "core catalog: $_c" || bad "core catalog: $_c — no core_sha arm" ;;
+    esac
+done
+# rpcs3-EXP-* probes are declared experiments (the Aug-06 perturb fleet
+# convention): campaign-transient, never in a catalog, never published — they ride
+# the host catalog only to reach TUNING > CORE. NOTEd loudly so a forgotten
+# probe can't squat silently (2026-08-27: the EXP-maskoff mint ended
 # "failed: sanity" purely because the gate had no probe concept).
-_CORES_ALL=$(ls "$REPO_ROOT"/emulators/*.AppImage 2>/dev/null | wc -l | tr -d ' ')
 _CORES_EXP=$(ls "$REPO_ROOT"/emulators/rpcs3-EXP-*.AppImage 2>/dev/null | wc -l | tr -d ' ')
-_CORES=$(( _CORES_ALL - _CORES_EXP ))
 if [ "$_CORES_EXP" -gt 0 ]; then
     printf "  ${c_warn}NOTE${c_off}: %s probe build(s) in the catalog (campaign-transient — retire after the A/B):\n" "$_CORES_EXP"
     ls "$REPO_ROOT"/emulators/rpcs3-EXP-*.AppImage 2>/dev/null | while read -r _p; do printf '        %s\n' "$(basename "$_p")"; done
 fi
-_CERTAI=$(sed -n 's/^CERT_RPCS3="\(.*\)"$/\1/p' "$REPO_ROOT/install.sh" | head -1)
-# Cap 3 (operator 2026-11-03): the core catalog is a lineup -- e.g. the ARMSX3-lineage core beside
-# the upstream-lineage 0.11.0 -- not an A/B pair. "Certified" is on moratorium while the upstream
-# practice is reworked; the cert-pin checks below stay as plumbing, not as a ranking.
-if [ "$_CORES" = 0 ]; then skip "no cores staged locally"
-elif [ "$_CORES" -le 3 ]; then ok "rpcs3 core catalog holds $_CORES shipping build(s) (cap 3)"
-else bad "rpcs3 core catalog holds $_CORES shipping builds — the cap is 3 (never published)"; fi
-if [ -f "$REPO_ROOT/emulators/$_CERTAI" ]; then
-    ok "certified core is in the catalog"
-elif [ "$_CORES" = 0 ]; then
-    skip "certified core not staged locally ($_CERTAI) — no catalog on this host (fresh clone/CI)"
-else
-    bad "certified core is NOT in the catalog ($_CERTAI) — a populated deploy host must hold the pin it certifies; retiring a core BEFORE the CERT pins move is the 2026-08-27 stock-nuke (the zero-source gate above says whether a release covers it)"
-fi
+for _p in "$REPO_ROOT"/emulators/*.AppImage; do
+    [ -e "$_p" ] || continue
+    _b=$(basename "$_p")
+    case "$_b" in rpcs3-EXP-*) continue ;; esac
+    case " $_CC " in *" $_b "*) continue ;; esac
+    printf "  ${c_warn}NOTE${c_off}: %s is not in CORE_CATALOG — this host stages it to its rigs; it is never published (retire it into emulators/retired/ when done)\n" "$_b"
+done
 
 echo
 # --------------------------------------------------------------------------
@@ -350,11 +391,18 @@ _check_pin() {   # $1=label  $2=file on disk  $3=pinned sha
 }
 _J_RP=$(sed -n 's/.*"sha256": "\([0-9a-f]\{64\}\)".*/\1/p' "$REPO_ROOT/config/gtk_stack.json" | sed -n 3p)
 _J_KN=$(sed -n 's/.*"sha256": "\([0-9a-f]\{64\}\)".*/\1/p' "$REPO_ROOT/config/gtk_stack.json" | sed -n 1p)
-_I_RPSHA=$(sed -n 's/^CERT_RPCS3_SHA="\(.*\)"$/\1/p' "$REPO_ROOT/install.sh" | head -1)
-_CERT=$(sed -n 's/^CERT_RPCS3="\(.*\)"$/\1/p' "$REPO_ROOT/install.sh" | head -1)
-_check_pin "install.sh CERT_RPCS3_SHA" "$REPO_ROOT/emulators/$_CERT" "$_I_RPSHA"
+_I_RPSHA=$(_iarm "$_DEF")
+_check_pin "install.sh default core (CORE_CATALOG[0])" "$REPO_ROOT/emulators/$_DEF" "$_I_RPSHA"
 if [ "$_J_RP" = "$_I_RPSHA" ]; then ok "gtk_stack.json rpcs3 sha matches install.sh"
-else bad "gtk_stack.json rpcs3 sha DRIFTED from install.sh CERT_RPCS3_SHA"; fi
+else bad "gtk_stack.json rpcs3 sha DRIFTED from install.sh core_sha(CORE_CATALOG[0])"; fi
+# Every published catalog entry, not just the defaults: a local copy is what
+# draft.sh uploads, so it must be the pinned bytes.
+for _c in $(printf '%s' "$_CC" | awk '{$1=""; print}'); do
+    _check_pin "install.sh core_sha $_c" "$REPO_ROOT/emulators/$_c" "$(_iarm "$_c")"
+done
+for _d in $(printf '%s' "$_CB" | awk '{$1=""; print}'); do
+    _check_pin "install.sh driver_sha $_d" "$REPO_ROOT/drivers/$_d" "$(_iarm "$_d")"
+done
 _KASSET=$(sed -n 's/.*"asset": "\(KERNEL\.[^"]*\)".*/\1/p' "$REPO_ROOT/config/gtk_stack.json" | head -1)
 _check_pin "gtk_stack.json kernel sha" "$HOME/rocknix-gtk/artifacts/$_KASSET" "$_J_KN"
 # THE DRIVER GETS THE SAME CHECK. Added 2026-08-10 after this gate — written
@@ -409,26 +457,26 @@ echo
 # POWERSHELL PORT LOCKSTEP (added 2026-08-07)
 # --------------------------------------------------------------------------
 # The Windows port pulls rig-side heredocs from install.sh at runtime, so its
-# LOGIC cannot drift — but its host-side cert pins are PS-native literals and
+# LOGIC cannot drift — but its host-side pins are PS-native literals and
 # drifted TWO releases (0.7.5) before anyone noticed: a fresh Windows install
 # 404'd on releases/latest and silently fail-softed to stock. The port is NOT
 # retiring (operator-affirmed 2026-08-07); it must ship the same stack.
 echo "-- PowerShell port pin lockstep --"
 PS1_FILE="$REPO_ROOT/windows_installer/etk-install.ps1"
 if [ -f "$PS1_FILE" ] && [ -f "$REPO_ROOT/install.sh" ]; then
-    I_RP=$(sed -n 's/^CERT_RPCS3="\(.*\)"$/\1/p' "$REPO_ROOT/install.sh" | head -1)
-    I_RPSHA=$(sed -n 's/^CERT_RPCS3_SHA="\(.*\)"$/\1/p' "$REPO_ROOT/install.sh" | head -1)
-    P_RP=$(sed -n 's/^\$certRpcs3[[:space:]]*=[[:space:]]*"\([^"]*\)".*/\1/p' "$PS1_FILE" | head -1)
-    P_RPSHA=$(sed -n 's/^\$certRpcs3Sha[[:space:]]*=[[:space:]]*"\([^"]*\)".*/\1/p' "$PS1_FILE" | head -1)
+    I_RP=$(_iv CORE_CATALOG | awk '{print $1}')   # the default core: the port fetches only it
+    I_RPSHA=$(_iarm "$I_RP")
+    P_RP=$(sed -n 's/^\$defaultRpcs3[[:space:]]*=[[:space:]]*"\([^"]*\)".*/\1/p' "$PS1_FILE" | head -1)
+    P_RPSHA=$(sed -n 's/^\$defaultRpcs3Sha[[:space:]]*=[[:space:]]*"\([^"]*\)".*/\1/p' "$PS1_FILE" | head -1)
     if [ -n "$P_RP" ] && [ "$P_RP" = "$I_RP" ] && [ "$P_RPSHA" = "$I_RPSHA" ]; then
-        ok "PS port CERT_RPCS3 pin matches install.sh"
+        ok "PS port default core pin matches install.sh CORE_CATALOG[0]"
     else
-        bad "PS port CERT_RPCS3 pin DRIFTED (ps1: ${P_RP:-none} vs install.sh: $I_RP)"
+        bad "PS port default core pin DRIFTED (ps1: ${P_RP:-none} vs install.sh: $I_RP)"
     fi
-    I_TN=$(sed -n 's/^CERTIFIED_BUILDS="\(.*\)"$/\1/p' "$REPO_ROOT/install.sh" | head -1 | tr ' ' '\n' | sort)
+    I_TN=$(sed -n 's/^DRIVER_CATALOG="\(.*\)"$/\1/p' "$REPO_ROOT/install.sh" | head -1 | tr ' ' '\n' | sort)
     P_TN=$(sed -n 's/.*Name[[:space:]]*=[[:space:]]*"\(etk_turnip[^"]*\)".*/\1/p' "$PS1_FILE" | sort)
     if [ -n "$P_TN" ] && [ "$I_TN" = "$P_TN" ]; then
-        ok "PS port Turnip catalog matches install.sh CERTIFIED_BUILDS"
+        ok "PS port Turnip catalog matches install.sh DRIVER_CATALOG"
     else
         bad "PS port Turnip catalog DRIFTED (ps1: $(echo $P_TN) vs install.sh: $(echo $I_TN))"
     fi
@@ -607,11 +655,11 @@ _KA=$(sed -n 's/.*"asset": "\(KERNEL\.[^"]*\)".*/\1/p' "$REPO_ROOT/config/gtk_st
 _KV=$(printf '%s' "$_KA" | sed -E 's/^KERNEL\.rocknix-gtk-[0-9]{8}-//')
 _KN=$(printf '%s' "$_KV" | awk -F. '{print NF}')
 if [ -n "$_KV" ] && [ "$_KN" -le 3 ]; then ok "manifest kernel generation has $_KN components ($_KV)"
-else bad "manifest kernel '$_KA' has $_KN version components — four-component names are hunt/forensics mints, never a certified pin"; fi
+else bad "manifest kernel '$_KA' has $_KN version components — four-component names are hunt/forensics mints, never a release pin"; fi
 if [ -f "$PS1_FILE" ]; then
-    _PS_PAIRS=$(awk '/^\$certified = @\(/ {inb=1; next} inb && /^\)/ {inb=0} inb && /Name[[:space:]]*=[[:space:]]*"etk_turnip/ {n=$0; gsub(/.*Name[[:space:]]*=[[:space:]]*"/,"",n); gsub(/".*/,"",n)} inb && n != "" && /Sha[[:space:]]*=[[:space:]]*"/ {s=$0; gsub(/.*Sha[[:space:]]*=[[:space:]]*"/,"",s); gsub(/".*/,"",s); print n, s; n=""}' "$PS1_FILE" | sort)
+    _PS_PAIRS=$(awk '/^\$driverCatalog = @\(/ {inb=1; next} inb && /^\)/ {inb=0} inb && /Name[[:space:]]*=[[:space:]]*"etk_turnip/ {n=$0; gsub(/.*Name[[:space:]]*=[[:space:]]*"/,"",n); gsub(/".*/,"",n)} inb && n != "" && /Sha[[:space:]]*=[[:space:]]*"/ {s=$0; gsub(/.*Sha[[:space:]]*=[[:space:]]*"/,"",s); gsub(/".*/,"",s); print n, s; n=""}' "$PS1_FILE" | sort)
     _I_PAIRS=""
-    for _n in $(sed -n 's/^CERTIFIED_BUILDS="\(.*\)"$/\1/p' "$REPO_ROOT/install.sh" | head -1); do
+    for _n in $(sed -n 's/^DRIVER_CATALOG="\(.*\)"$/\1/p' "$REPO_ROOT/install.sh" | head -1); do
         _sha=$(sed -n "s/^    $_n) echo \"\([0-9a-f]*\)\" ;;.*/\1/p" "$REPO_ROOT/install.sh" | head -1)
         _I_PAIRS="$_I_PAIRS$_n $_sha
 "
@@ -620,7 +668,7 @@ if [ -f "$PS1_FILE" ]; then
     if [ -n "$_PS_PAIRS" ] && [ "$_PS_PAIRS" = "$_I_PAIRS" ]; then
         ok "PS port driver catalog matches install.sh by name AND sha"
     else
-        bad "PS port driver catalog sha pairs DRIFTED from install.sh driver_sha() — regenerate the \$certified block"
+        bad "PS port driver catalog sha pairs DRIFTED from install.sh driver_sha() — regenerate the \$driverCatalog block"
         diff <(printf '%s\n' "$_I_PAIRS") <(printf '%s\n' "$_PS_PAIRS") | sed 's/^/      /' | head -6
     fi
 fi
