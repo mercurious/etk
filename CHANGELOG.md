@@ -22,6 +22,10 @@ All notable changes to the ETK are documented here. This project adheres to [Sem
   simply the `default`, shown with its version (`default (0.12.0)`), and the other cores are
   listed by version. A title can now also be pinned to ROCKNIX's own RPCS3 (`stock`). A title
   pinned to `certified` before runs the default. Changes apply at the next launch.
+- **Pitlink MCP: `exit`.** The Engineer's link gains a twelfth tool that ends a session the way
+  the in-game menu's Exit Game does: RPCS3 shuts down gracefully, so caches are saved and the
+  session lands as a clean row. Until now a session started over the link could only be
+  ended at the rig.
 
 ## [0.11.0] - 2026-11-01 — OpenABL Edition
 

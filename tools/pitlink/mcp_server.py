@@ -254,6 +254,16 @@ def t_step(L, n=1, wait=True, timeout=10.0):
     return [text({"step": int(n), "event": ev.text, "frame": frame_text(c, f) if f else None})]
 
 
+def t_exit(L):
+    c = L.get()
+    need_controller(c)
+    for port in list(c.held):  # never leave the game with the agent's pad pinned
+        c.release(port)
+    c.exit()
+    return [text("exit requested: RPCS3 shuts down gracefully (caches banked, a clean ledger row); "
+                 "the link closes with it and re-dials on the next call after a launch")]
+
+
 def t_wait_for(L, condition, timeout=10.0):
     clauses = parse_cond(condition)
     c = L.get()
@@ -306,6 +316,9 @@ TOOLS = {
     "step": (t_step, "Run exactly n flips then pause again (lockstep). wait=true returns after the "
              "step-complete event, with the stepped frame's identity.",
              {"n": {"type": "integer"}, "wait": {"type": "boolean"}, "timeout": {"type": "number"}}, []),
+    "exit": (t_exit, "End the session: RPCS3's graceful shutdown, the same exit as the in-game menu's "
+             "Exit Game (not a kill). Releases any held pad first. The link closes with the emulator.",
+             {}, []),
     "wait_for": (t_wait_for, "Block until a condition over the live frame stream holds, or timeout. "
                  "Language: clause [and clause...], clause = TERM OP NUMBER; TERM = flip | dflip "
                  "(flips since the wait began) | fps | vblank | w | h | watch[i] (unsigned) | watchs[i] "
@@ -347,7 +360,8 @@ def handle(L, req):
         res = {"protocolVersion": v if v in PROTOCOLS else PROTOCOLS[1],
                "capabilities": {"tools": {"listChanged": False}}, "serverInfo": SERVER,
                "instructions": "Pitlink: the car's frames, pad, RAM and clock (PLNK v1). "
-                               "frame = eyes, press/hold/release = hands, watch + wait_for = event-driven waits."}
+                               "frame = eyes, press/hold/release = hands, watch + wait_for = event-driven waits, "
+                               "exit = the graceful way out of the game."}
     elif method == "ping":
         res = {}
     elif method == "tools/list":

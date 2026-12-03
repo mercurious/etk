@@ -657,7 +657,7 @@ class TestTools(unittest.TestCase):
             rpc("notifications/initialized", notify=True)
             names = {t["name"] for t in rpc("tools/list")["result"]["tools"]}
             self.assertEqual(names, {"frame", "status", "press", "hold", "release", "ram_read", "watch", "pause",
-                                     "resume", "step", "wait_for"})
+                                     "resume", "step", "wait_for", "exit"})
             r, meta = call("frame", fresh=True)
             self.assertFalse(r["isError"], r)
             img = r["content"][0]
@@ -701,6 +701,14 @@ class TestTools(unittest.TestCase):
             r, got = call("press", buttons=["nosuch"])
             self.assertTrue(r["isError"])
             self.assertEqual(rpc("nosuch/method")["error"]["code"], -32601)
+            # exit: the graceful shutdown, never with a pad still held
+            call("hold", controls={"cross": 1})
+            self.assertTrue(wait_until(lambda: not self.car.agent[0].is_neutral()))
+            r, got = call("exit")
+            self.assertFalse(r["isError"], r)
+            self.assertTrue(self.car.exited.wait(2))
+            self.assertFalse(self.car.exit_savestate)
+            self.assertTrue(self.car.agent[0].is_neutral())
         finally:
             p.stdin.close()
             p.wait(timeout=10)
