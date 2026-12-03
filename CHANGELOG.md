@@ -5,7 +5,7 @@ All notable changes to the ETK are documented here. This project adheres to [Sem
 ## [0.12.0] - unreleased — Mic Drop Edition
 
 - **The boot line names the ROCKNIX release the device runs.** `ROCKNIX-GTK 0.12.0-20261202 --
-  Mic Drop Edition -- kernel 0.7.0`: the date is the OS's own (`/etc/os-release`), no longer the
+  Mic Drop Edition -- kernel 0.7.1`: the date is the OS's own (`/etc/os-release`), no longer the
   kernel file's, and the kit keeps it true after every ROCKNIX update.
 
 - **Flip 2 internal mic on ROCKNIX 20261202:** ROCKNIX now ships the built-in mic itself (our
@@ -19,7 +19,7 @@ All notable changes to the ETK are documented here. This project adheres to [Sem
   releases. A rig that had picked a driver that is no longer shipped runs stock Turnip after the
   next install, and the DRIVER tab says so; pick a build and reboot.
 - **TUNING > CORE: `default` and `stock`.** The certification label is gone: the first core is
-  simply the `default`, shown with its version (`default (0.10.1)`), and the other cores are
+  simply the `default`, shown with its version (`default (0.12.0)`), and the other cores are
   listed by version. A title can now also be pinned to ROCKNIX's own RPCS3 (`stock`). A title
   pinned to `certified` before runs the default. Changes apply at the next launch.
 
