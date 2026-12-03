@@ -21,8 +21,8 @@ set -eu
 # check below, and KERNEL still named -0.3 after the forge moved to etk-cloud.
 # release_sanity.sh only validated the FILENAME FORMAT of these, never that the
 # file exists or is the shipping one; that check is now in the gate too.
-BASE_GZ="${BASE_GZ:-/work/ROCKNIX-SM8250.aarch64-20261101.img.gz}"
-KERNEL="${KERNEL:-/rocknix-gtk/artifacts/KERNEL.rocknix-gtk-20261101-0.7.0}"
+BASE_GZ="${BASE_GZ:-/work/ROCKNIX-SM8250.aarch64-20261202.img.gz}"
+KERNEL="${KERNEL:-/rocknix-gtk/artifacts/KERNEL.rocknix-gtk-20261202-0.7.1}"
 APPIMAGE="${APPIMAGE:-/etk/emulators/rpcs3-etk_gtk-edition-0.12.0_rpcs3-fecb84e14_linux_aarch64.AppImage}"
 TURNIP_SO="${TURNIP_SO:-/etk/drivers/etk_turnip_rocknix_26.2.2_gtk_0.7.so}"
 REPO="${REPO:-/etk}"

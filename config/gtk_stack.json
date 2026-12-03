@@ -17,10 +17,10 @@
   ],
   "gtk_stack": "0.12.0",
   "kernel": {
-    "asset": "KERNEL.rocknix-gtk-20261101-0.7.0",
-    "sha256": "cc1e654bda44da569157dd180f5df59f31c2146633d0227d5914e27414fbfc8d",
+    "asset": "KERNEL.rocknix-gtk-20261202-0.7.1",
+    "sha256": "ba48780637328643fe206bf8b7c615e352a554295db41c80b58ab0202baa8cd6",
     "kernel_release": "7.2.0",
-    "requires_os": "20261101",
+    "requires_os": "20261202",
     "format": "image",
     "cmdline_extra": "msm.context_keepalive=1 panic=30",
     "stock_os_sha256": {
