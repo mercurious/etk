@@ -1,4 +1,8 @@
 # The Emulation Tuning Kit - GTK Edition
+The **Gran Turismo Kit** (GTK) is a specialty installation for your **Retroid Pocket Flip2 SM8250** (or [sibling device](https://github.com/mercurious/etk/#handheld-system-support)) built on patched forks of [ROCKNIX](https://github.com/mercurious/rocknix-gtk) (OS/kernel), [RPCS3](https://github.com/mercurious/etk-rpcs3-gtk) (PS3 emulator) and [MESA Turnip](https://github.com/mercurious/etk-turnip-gtk) (Adreno Vulkan video driver), integrated with a custom middleware (the **ETK**), originally tuned for the **Gran Turismo series**. GT HD Concept, GT5 Prologue Spec II and Spec III, and GT6 are supported; GT5 reaches the track but still freezes the chip mid-race (tracked). Other game support is *emergent* and shows what the chassis can do.
+
+<img src="https://raw.githubusercontent.com/mercurious/etk/main/docs/screenshots/etk_NPUA80075_20260526_132550.png" width="640"
+     alt="GT5P Suzuka chase cam, blue Nissan Skyline GT-R approaching a sweeping corner, mini-map visible, position 12 of 12 lap 2 of 3." />
 
 > [!IMPORTANT]
 > **ETK v0.11.0 is out, built on ROCKNIX 20261101.** The OpenABL Edition moves the kit onto ROCKNIX's new bootloader, OpenABL. The GTK kernel now sits **beside** the stock one in its own boot entry, so a ROCKNIX update is safe to take, a kernel that won't load falls back to stock by itself, and the kit follows the OS without you.
@@ -7,11 +11,7 @@
 > - **On a GTK rig (ROCKNIX 20261001)?** With the charger on, ≥ 50 % battery and 2 GB free on `/storage`: in ROCKNIX, `START` → `UPDATES & DOWNLOADS` → stable → take 20261101 (it flashes the new bootloader — don't interrupt it). Then run the one-liner below and reboot once. Your device model, shaders, saves and tunes carry over.
 > - **On ETK v0.9.0 or older?** Remove the old kit first with the **current** `uninstall.sh` (`curl -fsSL https://raw.githubusercontent.com/mercurious/etk/main/uninstall.sh -o ~/etk/uninstall.sh && bash ~/etk/uninstall.sh`), then follow the step above.
 > - **Screen dark after the update?** Hold **Vol−** at power-on and set *Device model* to **Retroid Pocket Flip2** (*Flip2 Visionox* only on 12 GB units).
-
-The **Gran Turismo Kit** (GTK) is a specialty installation for your **Retroid Pocket Flip2 SM8250** (or [sibling device](https://github.com/mercurious/etk/#handheld-system-support)) built on patched forks of [ROCKNIX](https://github.com/mercurious/rocknix-gtk) (OS/kernel), [RPCS3](https://github.com/mercurious/etk-rpcs3-gtk) (PS3 emulator) and [MESA Turnip](https://github.com/mercurious/etk-turnip-gtk) (Adreno Vulkan video driver), integrated with a custom middleware (the **ETK**), originally tuned for the **Gran Turismo series**. GT HD Concept, GT5 Prologue Spec II and Spec III, and GT6 are supported; GT5 reaches the track but still freezes the chip mid-race (tracked). Other game support is *emergent* and shows what the chassis can do.
-
-<img src="https://raw.githubusercontent.com/mercurious/etk/main/docs/screenshots/etk_NPUA80075_20260526_132550.png" width="640"
-     alt="GT5P Suzuka chase cam, blue Nissan Skyline GT-R approaching a sweeping corner, mini-map visible, position 12 of 12 lap 2 of 3." />
+     
 
 - To flash an SD card, [download the latest card image](https://github.com/mercurious/etk/releases)
 - Or use the install commands below to [Quick Start](https://github.com/mercurious/etk/#quick-start) an existing ROCKNIX boot (re-run the same line anytime to update, repair or sync)
@@ -112,13 +112,6 @@ The GTK fork is built from **ROCKNIX official release `20261101`** (the **GTK 0.
 | Kernel | rocknix-gtk 7.2.0 `0.7.0` (raw PE Image in its own boot entry: anti-lock + audio-fix + Flip 2 mic and USB-C power device trees + boot logo + USB-C charging) |
 | Emulator | RPCS3 **GTK Edition** 0.10.1 (ARMSX3 1.0.4 base) |
 | Driver | MESA Turnip 26.2.2 `gtk_0.7` (catalog of 9 in the DRIVER tab) |
-
-## Notes on ROCKNIX OS Updates
-Since 20261101, ROCKNIX boots through OpenABL, a bootloader with a menu of entries. The stock kernel and its entry stay exactly as ROCKNIX left them, and the kit adds its own beside them: the GTK kernel, a device tree derived from the OS's own, and one line that picks the default. The updater replaces only its own files, so an OS update can't cost you the GTK kernel. On the next boot the **ETK OS Guard** refreshes our entry and asks for one reboot.
-
-- **Fallbacks:** a kernel that fails to load falls through to stock by itself. Hold **Vol−** at power-on to pick any entry.
-- **The updater needs** 2 GB free on `/storage` and ≥ 50 % battery on the charger (it can flash the bootloader).
-- **If a new ROCKNIX moves to a new kernel:** the Guard sets stock as the default and says so once, until an ETK kernel for it ships.
 
 ## Removing ETK
 - `uninstall.sh` removes the kit and the GTK kernel and leaves ROCKNIX's own files alone (Windows: `windows_installer\etk-uninstall.ps1` runs the same block). It keeps a stock-kernel boot entry as a safe default; `--stock-entry-too` removes that as well. Your vault is kept unless you ask otherwise.
