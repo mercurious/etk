@@ -77,8 +77,8 @@ FORGE_RPCS3_PATCH="${FORGE_RPCS3_PATCH:-}"          # empty -> newest patches/*-
 FORGE_RPCS3_IMAGE="${FORGE_RPCS3_IMAGE:-etk-rpcs3-jammy-aarch64:llvm22}"
 FORGE_RPCS3_MARKER="${FORGE_RPCS3_MARKER:-rpcs3_perf_stat}"
 FORGE_RPCS3_ARTIFACT="${FORGE_RPCS3_ARTIFACT:-rpcs3-etk_gtk-edition-0.8.5_v0.0.41-19638-a1deb2921_linux_aarch64.AppImage}"
-FORGE_TURNIP_VERS="${FORGE_TURNIP_VERS:-26.1.6 26.2.0-rc3}"
-FORGE_TURNIP_GTKVER="${FORGE_TURNIP_GTKVER:-0.7}"
+FORGE_TURNIP_VERS="${FORGE_TURNIP_VERS:-26.2.8 26.3.1}"
+FORGE_TURNIP_GTKVER="${FORGE_TURNIP_GTKVER:-0.9}"
 # 0.9.0 defaults = the 7.2/20260901 lane (the manifest's pinned kernel; the
 # release gate asserts a bare `./forge.sh kernel` mints exactly that). The
 # DATE/VER/BUILD trio moves TOGETHER: build selector 72 is the 7.2 recipe —
