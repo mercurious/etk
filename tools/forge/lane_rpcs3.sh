@@ -5,7 +5,7 @@
 # Runs ON THE BUILD NODE (Ubuntu), detached by forge.sh. Env (set by forge):
 #   TREE    rpcs3 checkout (base + patch working model, e.g. /home/ubuntu/rpcs3)
 #   BASE    upstream base commit (tracked files reset here; untracked survive)
-#   PATCH   patch FILENAME inside $RUNDIR (pushed from the Air's committed
+#   PATCH   patch FILENAME inside $RUNDIR (pushed from the host's committed
 #           fork clone — the node's untracked copies are never consulted)
 #   IMG     toolchain image (etk-rpcs3-jammy-aarch64:llvm22)
 #   MARKER  symbol that must be in the built binary (stale-build tripwire)

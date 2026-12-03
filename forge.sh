@@ -212,7 +212,7 @@ fi
 [ -n "$SEL_LANES" ] || SEL_LANES="rpcs3 turnip kernel chiaki wlmirror image"
 lane_selected() { case " $SEL_LANES " in *" $1 "*) return 0;; *) return 1;; esac; }
 
-# --- small helpers (Air = macOS bash 3.2 + BSD userland; node = Ubuntu) ---
+# --- small helpers (the host may be macOS: bash 3.2 + BSD userland; node = Ubuntu) ---
 sha256_of() {
     if command -v sha256sum >/dev/null 2>&1; then sha256sum "$1" | cut -d' ' -f1
     else shasum -a 256 "$1" | cut -d' ' -f1; fi
@@ -755,7 +755,7 @@ lane_poll() {  # <lane> <step_idx> [<extra probe cmd>] -> rc in LANE_RC
         sleep 8
     done
     FSSH "rm -f \$HOME/forge-runs/$ACTIVE_PFX$L" 2>/dev/null
-    # bank the log + adaptive size expectation Air-side
+    # bank the log + adaptive size expectation host-side
     FSSH "cat \$HOME/$ATTACH_DIR/lane_$L.log 2>/dev/null" > "$LOGDIR/lane_$L.log" 2>/dev/null
     [ -n "${xtra:-}" ] && [ "${xtra:-0}" -gt 0 ] 2>/dev/null && echo "$xtra" > "$FORGE_STATE/fingerprints/$L.expected"
 }
@@ -875,7 +875,7 @@ if lane_selected kernel; then
 fi
 
 # ==========================================================
-# LANE 4: CHIAKI + WL-MIRROR (step 4) — Air-driven stagers, already proven;
+# LANE 4: CHIAKI + WL-MIRROR (step 4) — host-driven stagers, already proven;
 # forge adds capture + the no-churn guard (byte-identical rebuild must not
 # rewrite buildinfo — that churn makes the provenance record LESS accurate).
 # ==========================================================
