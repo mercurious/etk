@@ -2938,13 +2938,14 @@ ssh $RIG_SSH "mkdir -p /storage/turnip/drivers /storage/.config/system.d/" 2>/de
 # releases/latest/download, so a driver missing from the asset set is
 # unfetchable for every fresh install. tools/release_sanity.sh gates the shape.
 # The RPCS3 cores follow the same two-build rule (CORE_CATALOG, STEP 6.55).
-# A mint moves this one list + its driver_sha() arms.
-DRIVER_CATALOG="etk_turnip_rocknix_26.2.2_gtk_0.7.so etk_turnip_rocknix_26.3.0-devel-20260902-c0682c5_gtk_0.7.so"
+# A mint moves this one list + its driver_sha() arms. Data (forged 2026-12-02, etk-cloud
+# 20261202-212810): [26.2.8 gtk_0.9 (default stable), 26.3.1 gtk_0.9 (dev: newer minor)].
+DRIVER_CATALOG="etk_turnip_rocknix_26.2.8_gtk_0.9.so etk_turnip_rocknix_26.3.1_gtk_0.9.so"
 DRIVER_RELEASE_BASE="https://github.com/mercurious/etk/releases/latest/download"
 # sha256 of each catalog build — a fetched binary is verified against this.
 driver_sha() { case "$1" in
-    etk_turnip_rocknix_26.2.2_gtk_0.7.so) echo "36860c4e0b021b5178c952b48e781dac8da43f14b89bd6e6460fefebef1fc2cd" ;;
-    etk_turnip_rocknix_26.3.0-devel-20260902-c0682c5_gtk_0.7.so) echo "75e30c8b10eaf7d50ca63dcf1681e32a13c61c0407320a303a1ad5670999f0fa" ;;
+    etk_turnip_rocknix_26.2.8_gtk_0.9.so) echo "f489ceeff5147dfab471117937fdd54618e6cd012fd805894eeeea5fa9b5a96e" ;;
+    etk_turnip_rocknix_26.3.1_gtk_0.9.so) echo "83e4029dfd44be16c32b7e330967d72871e23351cfe4f485fce9cf771a350341" ;;
     *) echo "" ;; esac; }
 sha256_of() {  # portable host sha256 (Linux sha256sum | macOS shasum)
     if command -v sha256sum >/dev/null 2>&1; then sha256sum "$1" | awk '{print $1}';

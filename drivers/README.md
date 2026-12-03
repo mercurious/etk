@@ -81,14 +81,15 @@ exact rebuild pointer (`git checkout <sha>` upstream). One grandfather:
 `26.3.0-devel-e40d93a` (pinned 2026-08-07) keeps its sha-only name — it is
 published under it and ledger rows attribute to it.
 
-## Current catalog (shipped)
+## Current catalog (0.12.0)
 
 | Build | Base | Status | Notes |
 |---|---|---|---|
-| `etk_turnip_rocknix_26.2.2_gtk_0.7.so` | mesa-26.2.2 | **default** (v0.9.0, v0.10.0, v0.10.1, v0.11.0) | `DRIVER_CATALOG[0]` == the `gtk_stack.json` pin; what self-update and the flashed card take. Minted 2026-09-02 (16 of 26.2.2's 91 commits touch turnip/freedreno; none in the sync/fence/tiler family); the rig's daily driver from 2026-09-02, crowned on operator verdict for the 0.9.0 cut (ledger N small, and the window straddles the keepalive-off config error — see CHANGELOG 0.9.0). |
-| `etk_turnip_rocknix_26.3.0-devel-20260902-c0682c5_gtk_0.7.so` | main @ `c0682c54` | dev arm (unvalidated) | 2026-09-02 devel pin, 5/8 series: 0002 + 0003/0004 skipped (main renamed `gmem_disable_reason`; dead gears, registered-but-inert) — **no `dsbypass`/`dsany` on this build**. |
+| `etk_turnip_rocknix_26.2.8_gtk_0.9.so` | mesa-26.2.8 | **default** (v0.12.0) | `DRIVER_CATALOG[0]` == the `gtk_stack.json` pin; what self-update and the flashed card take. Forged 2026-12-02 on etk-cloud (forge run 20261202-212810); embedded `git-8a42acf233` == the prepared tree; full 9/9 series. |
+| `etk_turnip_rocknix_26.3.1_gtk_0.9.so` | mesa-26.3.1 | dev arm | Same forge run; embedded `git-1c8e063802`. 6/9: 0002–0004 skipped (dead gears, registered-but-inert); 0008 from `patches/rebased/26.3/`. **No `dsbypass`/`dsany` on this build.** |
 
-Planned for 0.12.0 (when the P6 A/B holds): `26.2.8_gtk_0.9` (stable) + `26.3.1_gtk_0.9` (dev).
+`26.2.2_gtk_0.7` (default from v0.9.0 to v0.11.0) stays on this host as the A/B control until the 0.12.0 cut;
+`26.3.0-devel-20260902-c0682c5_gtk_0.7` (the previous dev arm) is in `drivers/retired/`.
 
 Off the catalog since 2026-12-02 (in `drivers/retired/` here; downloadable from v0.11.0 and
 earlier releases): `26.2.1_gtk_0.7` (unvalidated), `26.2.0_gtk_0.7` (previous default,

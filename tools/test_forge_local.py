@@ -83,8 +83,12 @@ class PinTests(LocalNode):
         self.refused("rpcs3")
 
     def test_every_catalog_turnip(self):
-        self.refused("turnip", FORGE_TURNIP_VERS="26.3.0-devel-20260902-c0682c5", FORGE_TURNIP_GTKVER="0.7")
-        self.refused("turnip", FORGE_TURNIP_VERS="99.0 26.2.2", FORGE_TURNIP_GTKVER="0.7")
+        # both catalog builds (install.sh DRIVER_CATALOG) are pinned by the release: the dev arm
+        # alone, and the stable default hidden inside a longer list
+        cat = h.sh("sed", "-n", 's/^DRIVER_CATALOG="\\(.*\\)"$/\\1/p', os.path.join(self.repo, "install.sh")).split()
+        (sv, sg), (dv, dg) = [n[len("etk_turnip_rocknix_"):-len(".so")].rsplit("_gtk_", 1) for n in cat]
+        self.refused("turnip", FORGE_TURNIP_VERS=dv, FORGE_TURNIP_GTKVER=dg)
+        self.refused("turnip", FORGE_TURNIP_VERS=f"99.0 {sv}", FORGE_TURNIP_GTKVER=sg)
 
     def test_every_catalog_core(self):
         # the previous release's core ships too (install.sh CORE_CATALOG), so its name is pinned
