@@ -88,8 +88,8 @@ published under it and ledger rows attribute to it.
 | `etk_turnip_rocknix_26.2.2_gtk_0.7.so` | mesa-26.2.2 | **default** (v0.9.0 – v0.12.0) | `DRIVER_CATALOG[0]` == the `gtk_stack.json` pin; what self-update and the flashed card take. Kept for 0.12.0 on the GT5P A/B (2026-12-02, core 0.12.0): 2 rescued hangs in 578 s, against 9 in 655 s for `26.2.8_gtk_0.9`. |
 | `etk_turnip_rocknix_26.3.1_gtk_0.9.so` | mesa-26.3.1 | dev arm | Forged 2026-12-02 on etk-cloud (forge run 20261202-212810); embedded `git-1c8e063802`. 6/9: 0002–0004 skipped (dead gears, registered-but-inert); 0008 from `patches/rebased/26.3/`. **No `dsbypass`/`dsany` on this build.** |
 
-`26.2.8_gtk_0.9` (same forge run, 9/9, sha `f489ceef…`) stays on this host as an experiment and is never published. It was
-4% faster in GT5P (68.2 fps vs 65.7) but hung in bursts, like `26.2.3_gtk_0.9` on 0.11.0. The cause is being bisected
+`26.2.8_gtk_0.9` (same forge run, 9/9, sha `f489ceef…`) stays on this host as an experiment and is never published. Its GT5P
+race fps matched the default's (fps_med 23.4 vs 24.3), but it hung in bursts, like `26.2.3_gtk_0.9` on 0.11.0. The cause is being bisected
 with a 26.2.8 build that leaves out patch 0009. `26.3.0-devel-20260902-c0682c5_gtk_0.7` (the previous dev arm) is in `drivers/retired/`.
 
 Off the catalog since 2026-12-02 (in `drivers/retired/` here; downloadable from v0.11.0 and
