@@ -30,8 +30,8 @@
     }
   },
   "turnip": {
-    "asset": "etk_turnip_rocknix_26.2.8_gtk_0.9.so",
-    "sha256": "f489ceeff5147dfab471117937fdd54618e6cd012fd805894eeeea5fa9b5a96e"
+    "asset": "etk_turnip_rocknix_26.2.2_gtk_0.7.so",
+    "sha256": "36860c4e0b021b5178c952b48e781dac8da43f14b89bd6e6460fefebef1fc2cd"
   },
   "rpcs3": {
     "asset": "rpcs3-etk_gtk-edition-0.12.0_rpcs3-fecb84e14_linux_aarch64.AppImage",

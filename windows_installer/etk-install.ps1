@@ -533,8 +533,8 @@ Write-Step 6 $TOTAL "STEP 6.5: CUSTOM TURNIP DRIVER CATALOG..."
 # release ships gtk_0.4 and the rig's etk.conf already selected 0.4).
 # Exactly two since 2026-12-02: [stable default, dev arm] (install.sh STEP 6.5).
 $driverCatalog = @(
-    @{ Name = "etk_turnip_rocknix_26.2.8_gtk_0.9.so"
-       Sha  = "f489ceeff5147dfab471117937fdd54618e6cd012fd805894eeeea5fa9b5a96e" }
+    @{ Name = "etk_turnip_rocknix_26.2.2_gtk_0.7.so"
+       Sha  = "36860c4e0b021b5178c952b48e781dac8da43f14b89bd6e6460fefebef1fc2cd" }
     @{ Name = "etk_turnip_rocknix_26.3.1_gtk_0.9.so"
        Sha  = "83e4029dfd44be16c32b7e330967d72871e23351cfe4f485fce9cf771a350341" }
 )
