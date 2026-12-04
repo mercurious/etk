@@ -430,11 +430,19 @@ tui_step_progress 0 30
 # the certified repo, so git inside the container died (hunt m01, 2026-10-10). The copy has
 # its own .git and the certified tree's submodule checkouts (relative gitdirs); build/ is
 # left behind (root-owned, rebuilt anyway). A worktree left by that first attempt is removed.
+# A copy that LACKS BASE is stale (made before the certified tree fetched it: the October copy
+# under the 0.12.0 re-pin, 2026-12-03): its diff is banked, then it is re-synced from the
+# certified tree -- .git AND submodule checkouts, since the lane resets tracked files only.
 if [ -n "$HUNT_ID" ] && lane_selected rpcs3; then
     FSSH "set -e
           if [ -f '$FORGE_RPCS3_TREE/.git' ]; then
               git -C '$FORGE_RPCS3_SRC' worktree remove --force '$FORGE_RPCS3_TREE' || rm -rf '$FORGE_RPCS3_TREE'
               git -C '$FORGE_RPCS3_SRC' worktree prune
+          fi
+          if [ -d '$FORGE_RPCS3_TREE/.git' ] && ! git -C '$FORGE_RPCS3_TREE' cat-file -e '$FORGE_RPCS3_BASE^{commit}' 2>/dev/null; then
+              mkdir -p \$HOME/$RRUNDIR
+              git -C '$FORGE_RPCS3_TREE' diff > \$HOME/$RRUNDIR/hunt-tree-stale.diff || true
+              rsync -a --delete --exclude=/build '$FORGE_RPCS3_SRC/' '$FORGE_RPCS3_TREE/'
           fi
           [ -d '$FORGE_RPCS3_TREE/.git' ] || rsync -a --exclude=/build '$FORGE_RPCS3_SRC/' '$FORGE_RPCS3_TREE/'" \
         > "$LOGDIR/hunt-tree.log" 2>&1 \

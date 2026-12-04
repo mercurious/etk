@@ -227,6 +227,24 @@ class HuntTests(Sandbox):
         self.assertTrue(os.path.isdir(os.path.join(self.node, "rpcs3-hunt", ".git")))
         self.assertNotIn("rpcs3-hunt", sh("git", "-C", self.tree, "worktree", "list"))
 
+    def test_resyncs_a_copy_lacking_base(self):
+        stale = os.path.join(self.node, "rpcs3-hunt")
+        sh("git", "init", "-q", stale)
+        self.write(os.path.join(stale, "old.txt"), "october\n")
+        sh("git", "-C", stale, "add", "old.txt")
+        sh("git", "-C", stale, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "old base")
+        self.write(os.path.join(stale, "old.txt"), "october hunt diff\n")
+        rc, out = self.forge("--hunt", GID, "rpcs3", "--verbose")
+        self.assertEqual(rc, 0, out[-1500:])
+        sh("git", "-C", stale, "cat-file", "-e", self.base + "^{commit}")
+        self.assertFalse(os.path.exists(os.path.join(stale, "old.txt")), "the stale copy is replaced, not merged")
+        banked = [os.path.join(d, "hunt-tree-stale.diff") for d in
+                  [os.path.join(self.node, "forge-runs", r) for r in os.listdir(os.path.join(self.node, "forge-runs"))]
+                  if os.path.exists(os.path.join(d, "hunt-tree-stale.diff"))]
+        self.assertEqual(len(banked), 1)
+        with open(banked[0]) as f:
+            self.assertIn("october hunt diff", f.read())
+
 
 class RefuseTests(Sandbox):
     def test_no_grant(self):
