@@ -4,8 +4,8 @@ car (Pitlink, garage, ssh and the clock all faked): a car that flips, goes dark,
 back on a new boot must read PANIC with the dead boot's evidence harvested; a car that never
 comes back must read UNREACHABLE; a car that stays up but stops flipping must read FREEZE.
 
-2026-10-22 (RC validation, release plan §3.2): [8]-[11] pin `--game SERIAL` (the grant/panic gate
-and the PANIC audit apply to BCUS98114 only; GT5P runs ungated), the `exit` macro verb (waits for
+2026-10-22 (RC validation, release plan §3.2): [8]-[11] pin `--game SERIAL` (the Autonomy-switch
+gate applies to BCUS98114 only; GT5P runs ungated), the `exit` macro verb (waits for
 gtdrive, takes the wheel, Pitlink EXIT, the trial ends SURVIVED when the game is gone), and the
 etk.conf-derived --host default.
 
@@ -109,7 +109,7 @@ class FakeFrame:
         open(path, "wb").close()
 
 
-def run_scenario(die_at=None, back_at=None, freeze_at=None, secs=600, lit_frames=True, granted=True, uvlo=False, oom_at=None,
+def run_scenario(die_at=None, back_at=None, freeze_at=None, secs=600, lit_frames=True, autonomy="on", uvlo=False, oom_at=None,
                  game=None, macro=None, wheel_taken=False, host="fake-car", car="car12"):
     """Run gt5_trial.main() against a fake car. die_at/back_at/freeze_at are seconds after
     launch. game/macro add `--game`/`--macro`; wheel_taken makes every HELLO an observer (the exit
@@ -208,6 +208,8 @@ def run_scenario(die_at=None, back_at=None, freeze_at=None, secs=600, lit_frames
         boot = "boot-B" if rebooted() else "boot-A"
         if cmd == "cat /storage/.etk/car":
             return 0, car + "\n"
+        if cmd == gt.AUTONOMY_READ:
+            return (0, autonomy + "\n") if autonomy is not None else (1, "")
         if cmd.startswith("cat /proc/sys/kernel/random/boot_id"):
             return 0, boot + "\n"
         if cmd == gt.PON_READ:
@@ -241,8 +243,8 @@ def run_scenario(die_at=None, back_at=None, freeze_at=None, secs=600, lit_frames
         raise AssertionError(cmd)
 
     class FakeRun:
-        returncode = 0 if granted else 1
-        stdout = "valid" if granted else "invalid: panic budget spent (2 of 2)"
+        returncode = 0
+        stdout = ""
         stderr = ""
 
     calls = []
@@ -276,7 +278,7 @@ def run_scenario(die_at=None, back_at=None, freeze_at=None, secs=600, lit_frames
         gt.main()
     except SystemExit as e:
         code = e.code
-    if not granted:
+    if isinstance(code, str):   # refused before launch: hand back what (if anything) was launched
         return code, launched, out
     try:
         v = json.load(open(os.path.join(out, "verdict.json")))
@@ -300,9 +302,8 @@ check("evidence files written",
       ["RPCS3_dead_session.log", "flightrec_dead_boot.tsv", "kmsg_dead_boot.log", "ledger_tail.tsv",
        "pon.txt", "pon_direct.txt", "pstore.txt", "tripwire_tail.log"])
 check("battery at start recorded", v.get("battery_pct_start"), "87")
-check("launch gated on the panic budget; the PANIC audited (spends it)",
-      [c[:4] if c[0] == "check" else c[:2] for c in run_scenario.calls],
-      [["check", "--game", "BCUS98114", "--panic"], ["panic", "--trial"]])
+check("no host-side helper runs: the gate is the car's own switch, nothing is audited",
+      (run_scenario.calls, "audit" in v), ([], False))
 
 print("\n[3b] back, but the PMIC cut power (UVLO)")
 code, v, _ = run_scenario(die_at=164, back_at=240, uvlo=True)
@@ -375,43 +376,43 @@ code, v, out = run_scenario(oom_at=60)
 check("verdict GUEST_OOM, exit 8", (v.get("verdict"), code), ("GUEST_OOM", 8))
 check("guest memory lines banked", "Avail=0x98000" in open(os.path.join(out, "guest_memory.txt")).read(), True)
 
-print("\n[7] no grant for BCUS98114")
-code, launched, _ = run_scenario(granted=False)
-check("refuses before launching anything, naming the budget",
-      (isinstance(code, str) and "panic budget spent" in code, launched), (True, {}))
+print("\n[7] BCUS98114 with Pitstop TOOLS -> Autonomy off")
+for state in ("off", "", "ON", None):
+    code, launched, _ = run_scenario(autonomy=state)
+    check(f"autonomy {state!r}: refuses before launching anything, naming the switch",
+          (isinstance(code, str) and "Pitstop TOOLS -> Autonomy" in code, launched), (True, {}))
 
 print("\n[6] survives the window")
 code, v, _ = run_scenario(secs=300)
 check("verdict SURVIVED, exit 0", (v.get("verdict"), code), ("SURVIVED", 0))
 
-print("\n[8] --game: the grant/panic gate is BCUS98114's alone")
-code, v, _ = run_scenario(secs=300, game="BCUS98158")
-check("GT5P (BCUS98158) launches ungated: no hunt.py check call, SURVIVED", (run_scenario.calls, v.get("verdict")), ([], "SURVIVED"))
+print("\n[8] --game: the Autonomy gate is BCUS98114's alone")
+code, v, _ = run_scenario(secs=300, game="BCUS98158", autonomy="on")
+code, v2, _ = run_scenario(secs=300, game="BCUS98158", autonomy="off")
+check("GT5P (BCUS98158) launches ungated even with Autonomy off, SURVIVED",
+      (v.get("verdict"), v2.get("verdict")), ("SURVIVED", "SURVIVED"))
 check("verdict names the serial, gated=False", (v.get("game"), v.get("gated")), ("BCUS98158", False))
 check("the window the report joins to the ledger (t0_epoch, end_epoch)",
       isinstance(v.get("t0_epoch"), int) and v.get("end_epoch", 0) >= v.get("t0_epoch", 1), True)
 code, v, _ = run_scenario(die_at=164, back_at=240, game="NPEA00050")
-check("an ungated title's death is still a PANIC with evidence, but NOT audited (no budget to spend)",
-      (v.get("verdict"), code, v.get("pon"), "unaudited" in v.get("audit", ""),
-       [c[0] for c in run_scenario.calls]),
-      ("PANIC", 1, "WARM", True, []))
-code, launched, _ = run_scenario(granted=False, game="bcus98114")
-check("BCUS98114 (any case) still refuses without a grant", isinstance(code, str) and "panic budget" in code, True)
+check("an ungated title's death is still a PANIC with evidence",
+      (v.get("verdict"), code, v.get("pon")), ("PANIC", 1, "WARM"))
+code, launched, _ = run_scenario(autonomy="off", game="bcus98114")
+check("BCUS98114 (any case) still refuses with Autonomy off", isinstance(code, str) and "Autonomy" in code, True)
 code, v, _ = run_scenario(die_at=164, back_at=240)
-check("the default stays BCUS98114: gated, audited", (v.get("game"), v.get("gated"), [c[0] for c in run_scenario.calls]),
-      ("BCUS98114", True, ["check", "panic"]))
+check("the default stays BCUS98114: gated", (v.get("game"), v.get("gated"), v.get("verdict")),
+      ("BCUS98114", True, "PANIC"))
 
-print("\n[8b] car8 lift access: no grant, no budget -- but only car8, by name AND by identity")
-code, v, _ = run_scenario(die_at=164, back_at=240, host="root@etk-rig-usb", car="car8")
-check("car8 (pinned name + says car8) launches GT5 with no grant; death harvested, unaudited",
-      (v.get("verdict"), v.get("lift"), v.get("gated"), "lift" in v.get("audit", ""), run_scenario.calls),
-      ("PANIC", True, False, True, []))
-code, launched, _ = run_scenario(granted=False, host="etk-rig-usb", car="car12")
-check("a car12 answering at car8's name is NOT lifted: refuses without a grant",
-      (isinstance(code, str) and "panic budget" in code, launched), (True, {}))
-code, launched, _ = run_scenario(granted=False, host="flip2-12g-usb", car="car8")
+print("\n[8b] car8 lift access: no Autonomy switch needed -- but only car8, by name AND by identity")
+code, v, _ = run_scenario(die_at=164, back_at=240, host="root@etk-rig-usb", car="car8", autonomy="off")
+check("car8 (pinned name + says car8) launches GT5 with Autonomy off; death harvested",
+      (v.get("verdict"), v.get("lift"), v.get("gated")), ("PANIC", True, False))
+code, launched, _ = run_scenario(autonomy="off", host="etk-rig-usb", car="car12")
+check("a car12 answering at car8's name is NOT lifted: refuses with Autonomy off",
+      (isinstance(code, str) and "Autonomy" in code, launched), (True, {}))
+code, launched, _ = run_scenario(autonomy="off", host="flip2-12g-usb", car="car8")
 check("a non-car8 host name is NOT lifted even if the car says car8",
-      (isinstance(code, str) and "panic budget" in code, launched), (True, {}))
+      (isinstance(code, str) and "Autonomy" in code, launched), (True, {}))
 
 print("\n[9] parse_macro: exit")
 try:

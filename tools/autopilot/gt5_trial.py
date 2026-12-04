@@ -3,7 +3,7 @@
 
 --game SERIAL (2026-10-22, RC validation) runs the same loop on another title: GT5P
 (NPEA00050 PSN, BCUS98158 ISO) is the 0.10.0 matrix's N>=3 title. Only BCUS98114 -- the title
-that kills the kernel -- is gated on a hunt grant and audited by `hunt.py panic`; every other
+that kills the kernel -- is gated on the car's Pitstop TOOLS -> Autonomy switch; every other
 serial launches ungated (a shipping core on an operator-installed title is not bytes-to-atoms).
 
 GT5 kills the car itself: 46 ledger PANIC rows (median 164 s in, tracks only), no kmsg
@@ -27,15 +27,15 @@ Verdicts (verdict.json in --out; exit code):
   FREEZE       5  car up, game running, flips stopped for --freeze-secs (recover: gtpilot.py recover)
   EXITED       6  the game left on its own (back at ES), the car never went down
   POWER_CUT    7  the car came back, but its PMIC cut power (BROWNOUT / OVERTEMP / PMIC_WD):
-                  a hardware question, the hunt STOPS (AUTONOMY_SPEC §6 panic budget)
+                  a hardware question, the hunt STOPS
   GUEST_OOM    8  the PS3 guest ran its user memory dry and loops on CELL_ENOMEM (0.9.1 core,
                   2026-10-11: before the menu, `lv2_memory: Cannot allocate 0x100000`);
                   recover: gtpilot.py recover
 
-Unattended GT5 runs need a valid hunt grant for BCUS98114 with panic budget left
-(`hunt.py check --game BCUS98114 --panic`): a GT5 launch knowingly risks the car's kernel,
-so it rides on the operator's signature, never on the Engineer's say-so. Each PANIC is
-audited (`hunt.py panic --trial DIR`), which is what spends the budget. All car reads are read-only ssh (cat/ls/tail).
+Unattended GT5 runs need the car's Pitstop TOOLS -> Autonomy switch on
+(/storage/.config/etk-autonomy reads exactly "on"): a GT5 launch knowingly risks the car's
+kernel, so it rides on the operator's switch at the car, never on the Engineer's say-so.
+All car reads are read-only ssh (cat/ls/tail).
 
   gt5_trial.py --out DIR [--game BCUS98114] [--secs 1500] [--macro FILE] [--label TEXT] [--host H] [--attach]
 
@@ -75,9 +75,10 @@ from client import PitlinkClient, PitlinkError, garage  # noqa: E402
 import etkconf  # noqa: E402
 
 GAME = "BCUS98114"
-GATED = ("BCUS98114",)   # the only title that kills the kernel: grant + panic budget, audited
-# car8 lift access (manual §1.1, operator 2026-10-24): the headless test car runs GT5 with no grant.
-# Same scope as the guard: one of car8's pinned ssh names AND the car itself says car8.
+GATED = ("BCUS98114",)   # the only title that kills the kernel: needs the car's Autonomy switch on
+AUTONOMY_READ = "cat /storage/.config/etk-autonomy"   # Pitstop TOOLS -> Autonomy; exactly "on" = on
+# car8 lift access (manual §1.1, operator 2026-10-24): the headless test car runs GT5 without the switch.
+# Scope: one of car8's pinned ssh names AND the car itself says car8.
 LIFT_CAR = "car8"
 LIFT_HOSTS = {"etk-rig-usb", "etk-rig", "169.254.170.2", "sm8250.local"}
 ETK = "/storage/games-internal/roms/etk"
@@ -91,7 +92,6 @@ GUEST_OOM_MIN = 50          # one failed alloc can be a probe; a loop is hundred
 # write 1 s into the boot, logged ·F, then RPCS3 paused itself at flip 0 -- no guest-side line ever came)
 FAULT = re.compile(r"VM: Access violation|SYS: Emulation has been frozen|Unhandled exception|PPU: Trap"
                    r"|Segfault (?:reading|writing) location")
-HUNT = os.path.join(HERE, "..", "hunt", "hunt.py")
 # the blackbox's own PON parser/decoder (pure functions; importing runs no daemon code)
 _bbspec = importlib.util.spec_from_file_location("blackbox_d", os.path.join(HERE, "..", "..", "bin", "blackbox_d.py"))
 bb = importlib.util.module_from_spec(_bbspec)
@@ -545,14 +545,10 @@ def main():
             time.sleep(2)
     if lift:
         gated = False
-        log(f"{a.game}: car8 lift access (manual §1.1) -- no grant, no panic budget; deaths still harvested")
-    if gated:
-        gate = subprocess.run([sys.executable, HUNT, "check", "--game", a.game, "--panic"],
-                              capture_output=True, text=True)
-        if gate.returncode != 0:
-            sys.exit(f"gt5_trial: no valid hunt grant for {a.game} with panic budget left "
-                     f"(hunt.py check --game {a.game} --panic: {(gate.stdout or '').strip()}); "
-                     "an unattended GT5 launch rides on the operator's signature")
+        log(f"{a.game}: car8 lift access (manual §1.1) -- no Autonomy switch needed; deaths still harvested")
+    if gated and ssh(a.host, AUTONOMY_READ)[1].strip() != "on":
+        sys.exit(f"gt5_trial: {a.game} kills the car's kernel and Pitstop TOOLS -> Autonomy is off on "
+                 f"{a.host}; an unattended GT5 launch needs the operator to switch it on at the car")
     verdict = {"tool": "gt5_trial", "label": a.label, "game": a.game, "macro": a.macro, "host": a.host,
                "gated": gated, "lift": lift, "debug_env": garage({"op": "debug_env", "action": "show"})["env"]}
     stop = threading.Event()
@@ -648,13 +644,6 @@ def main():
                 log(f"car BACK on boot {bid[:8]} after {back}s; harvesting")
                 ev = harvest(a.host, a.out, base_pon.strip(), log)
                 pon = pon_verdict_of(ev.get("pon")) or ev.get("pon_direct_verdict")
-                if gated:
-                    audit = subprocess.run([sys.executable, HUNT, "panic", "--trial", a.out, "--pon", str(pon)],
-                                           capture_output=True, text=True)
-                    verdict["audit"] = (audit.stdout or audit.stderr or "").strip()[-300:]
-                else:
-                    verdict["audit"] = ("unaudited: car8 lift access (no grant, no panic budget)" if lift else
-                                        f"unaudited: {a.game} is not a grant-gated title (no panic budget to spend)")
                 kit = None
                 t_kit = time.time()
                 while kit is None and time.time() - t_kit < 180:

@@ -3,16 +3,16 @@
 
   python3 tools/hunt/test_car_hunt.py [--daemon PATH]
 
-bin/etk_pitlink_usbd.py runs against temp files (grant, Autonomy switch, gadget serial,
-ETK_ROOT, debug env). docs/AUTONOMY_SPEC.md §3.3.
-  [GATE]   no rig grant, expired, the car's clock behind the issue time, another car's
-           serial, Autonomy off, another game: each refuses put/pin; all clear -> allowed
+bin/etk_pitlink_usbd.py runs against temp files (Autonomy switch, gadget serial, ETK_ROOT,
+debug env).
+  [GATE]   the Pitstop TOOLS -> Autonomy switch is the only gate: off or absent refuses put
+           and pin with the car's message; on allows; a pin for a non-serial game refuses
   [PUT]    chunks land in order, the last verifies sha256 and renames (+ .sha256, +x for a
            core); a wrong sha discards; out-of-sequence, a traversal name, an over-cap size
            refuse; an identical re-put is idempotent; different bytes never replace
-  [PIN]    writes override.tsv for the grant's game; refuses a missing or tampered artifact
-  [UNDO]   unpin and hunt_end work with no grant and Autonomy off; hunt_end leaves no
-           artifact, no override, no debug env, no rig grant
+  [PIN]    writes override.tsv for the game; refuses a missing or tampered artifact
+  [UNDO]   unpin and hunt_end work with Autonomy off; hunt_end leaves no artifact, no
+           override, no debug env
 DISCRIMINATION: --daemon <old copy> (e.g. `git show 5865a7f:bin/etk_pitlink_usbd.py`) fails
 every suite: the ops do not exist.
 """
@@ -23,7 +23,6 @@ import os
 import shutil
 import sys
 import tempfile
-import time
 import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -46,12 +45,11 @@ class Car(unittest.TestCase):
         self.D = load()
         self.td = tempfile.mkdtemp()
         j = lambda *p: os.path.join(self.td, *p)  # noqa: E731
-        self.D.HUNT_GRANT_FILE, self.D.AUTONOMY_FILE = j("etk-hunt.grant"), j("etk-autonomy")
+        self.D.AUTONOMY_FILE = j("etk-autonomy")
         self.D.ETK_ROOT, self.D.GADGET_SERIAL = j("etk"), j("serialnumber")
         self.D.DEBUG_ENV_FILE = j("profile.d", "099-etk-debug-env")
         os.makedirs(j("profile.d"))
         self.put_file(self.D.GADGET_SERIAL, SERIAL + "\n")
-        self.grant()
         self.autonomy("on")
 
     def tearDown(self):
@@ -61,13 +59,6 @@ class Car(unittest.TestCase):
         os.makedirs(os.path.dirname(path), exist_ok=True)
         with open(path, "w") as f:
             f.write(body)
-
-    def grant(self, **over):
-        now = int(time.time())
-        g = {"id": "hunt-20261011-gt6", "game": "BCUS98296", "expires_at": "x", "expires_epoch": str(now + 3600),
-             "issued_epoch": str(now - 60), "usb_serial": SERIAL, "lanes": "rpcs3"}
-        g.update(over)
-        self.put_file(self.D.HUNT_GRANT_FILE, "".join(f"{k}={v}\n" for k, v in g.items()))
 
     def autonomy(self, state):
         self.put_file(self.D.AUTONOMY_FILE, state + "\n")
@@ -88,42 +79,39 @@ class Car(unittest.TestCase):
 
 
 class GateTests(Car):
-    def refused(self, needle):
+    REFUSAL = "hunt refused at the car: Pitstop TOOLS -> Autonomy is off"
+
+    def refused(self, fn):
         with self.assertRaises(PermissionError) as cm:
-            self.put(b"abcdefgh")
-        self.assertIn(needle, str(cm.exception))
-        self.assertFalse(os.path.exists(self.core_path()))
+            fn()
+        self.assertEqual(str(cm.exception), self.REFUSAL)
 
     def test_allowed(self):
-        self.assertEqual(self.op(op="hunt_status")["refusals"], [])
-
-    def test_no_grant(self):
-        os.remove(self.D.HUNT_GRANT_FILE)
-        self.refused("no rig grant")
-
-    def test_expired(self):
-        self.grant(expires_epoch=str(int(time.time()) - 1))
-        self.refused("expired")
-
-    def test_clock_behind(self):
-        self.grant(issued_epoch=str(int(time.time()) + 3600), expires_epoch=str(int(time.time()) + 7200))
-        self.refused("clock is behind")
-
-    def test_other_car(self):
-        self.grant(usb_serial="ffff")
-        self.refused("another car")
+        st = self.op(op="hunt_status")
+        self.assertEqual((st["autonomy"], st["refusals"]), ("on", []))
+        self.assertEqual(set(st), {"autonomy", "refusals", "serial", "now", "override", "files"})
+        self.put(b"abcdefgh")
+        self.op(op="pin", game="BCUS98296", core=CORE)
 
     def test_autonomy_off(self):
-        self.autonomy("off")
-        self.refused("Autonomy is off")
-        os.remove(self.D.AUTONOMY_FILE)
-        self.refused("Autonomy is off")
-
-    def test_other_game(self):
         self.put(b"abcdefgh")
-        with self.assertRaises(PermissionError) as cm:
-            self.op(op="pin", game="NPEA00050", core=CORE)
-        self.assertIn("outside the grant", str(cm.exception))
+        for state in ("off", "On", None):
+            if state is None:
+                os.remove(self.D.AUTONOMY_FILE)
+            else:
+                self.autonomy(state)
+            self.assertEqual(self.op(op="hunt_status")["refusals"], ["Pitstop TOOLS -> Autonomy is off"])
+            self.refused(lambda: self.put(b"zzzzzzzz", name=CORE.replace("m01", "m02")))
+            self.refused(lambda: self.op(op="pin", game="BCUS98296", core=CORE))
+        self.assertFalse(os.path.exists(self.core_path(CORE.replace("m01", "m02"))))
+        self.assertEqual(self.D.read_override(), {})
+
+    def test_bad_game(self):
+        self.put(b"abcdefgh")
+        for game in ("", "bcus98296", "BCUS9829", "BCUS98296\n", "BCUS98296\tx", "../BCUS98296"):
+            with self.assertRaisesRegex(ValueError, "not a game serial", msg=game):
+                self.op(op="pin", game=game, core=CORE)
+        self.assertEqual(self.D.read_override(), {})
 
 
 class PutTests(Car):
@@ -186,10 +174,9 @@ class PinTests(Car):
 
 
 class UndoTests(Car):
-    def test_unpin_without_grant(self):
+    def test_unpin_with_autonomy_off(self):
         self.put(b"abcdefgh")
         self.op(op="pin", game="BCUS98296", core=CORE)
-        os.remove(self.D.HUNT_GRANT_FILE)
         self.autonomy("off")
         self.assertEqual(self.op(op="unpin", game="BCUS98296")["override"], {})
 
@@ -202,7 +189,6 @@ class UndoTests(Car):
         self.op(op="hunt_end")
         for kind in ("emulators", "drivers"):
             self.assertEqual(os.listdir(os.path.join(self.D.ETK_ROOT, kind, "hunt")), [])
-        self.assertFalse(os.path.exists(self.D.HUNT_GRANT_FILE))
         self.assertFalse(os.path.exists(self.D.DEBUG_ENV_FILE))
 
 

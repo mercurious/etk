@@ -40,8 +40,8 @@
 #   ./forge.sh --local            # build on the VM on this Mac (etk-local), not etk-cloud:
 #                                 # tools/forge/local_node.sh; never over a pinned artifact name
 #   ./forge.sh --verbose | -v     # raw output, no TUI (this is also the CI path)
-#   ./forge.sh --hunt <id> rpcs3  # a HUNT mint (docs/AUTONOMY_SPEC.md §3.4): only under a
-#                                 # valid hunt grant, run by tools/hunt/hunt.py mint
+#   ./forge.sh --hunt <id> rpcs3  # a HUNT mint, started by tools/hunt/hunt.py mint: builds the
+#                                 # rpcs3 lane from fork branch hunt/<id> on etk-cloud
 #
 # Structural laws (each one paid for during the hand-forged v0.8.4 cut):
 #   * conductor, not a second install.sh — lane logic lives in the fork repos
@@ -151,31 +151,25 @@ for a in "$@"; do
         *) echo "unknown arg: $a (lanes: rpcs3 turnip kernel chiaki wlmirror image)" >&2; exit 2 ;;
     esac
 done
-[ "$_want_hunt" = 1 ] && { echo "--hunt needs a grant id" >&2; exit 2; }
+[ "$_want_hunt" = 1 ] && { echo "--hunt needs a hunt id" >&2; exit 2; }
 # The local node is a build host like any other, reached the same way. MODE only remembers
 # that it is local: FORGE_HOST=etk-local gets the same gates as --local.
 [ "$MODE" = local ] && FORGE_HOST="$FORGE_LOCAL_HOST"
 [ "$FORGE_HOST" = "$FORGE_LOCAL_HOST" ] && MODE=local
 
-# --- HUNT MODE (docs/AUTONOMY_SPEC.md §3.4) ---------------------------------
-# A hunt mint is the one forge run the Engineer may start, and only through
-# tools/hunt/hunt.py mint, only while the root-owned hunt grant is valid. It
-# builds the granted lane from the fork branch hunt/<id> (hunt.py extracts the
-# branch's committed patch + scripts into HUNT_FORK) on its own node worktree,
-# stages into emulators/hunt/ (invisible to release_sanity and install.sh), and
-# keeps its status, fingerprints and logs under state/hunt/<id>/forge. No image,
-# no crowning, no catalog. The grant is checked here too, independently of
-# hunt.py: at preflight (with etk-cloud's shape fingerprint) and again before
-# staging, so a grant that expires mid-build stages nothing.
+# --- HUNT MODE ----------------------------------------------------------------
+# A hunt mint is started by tools/hunt/hunt.py mint. It builds the rpcs3 lane on
+# etk-cloud from the fork branch hunt/<id> (hunt.py extracts the branch's
+# committed patch + scripts into HUNT_FORK) in its own copy of the certified
+# tree, stages into emulators/hunt/ (invisible to release_sanity and install.sh),
+# and keeps its status, fingerprints and logs under state/hunt/<id>/forge. No
+# image, no crowning, no catalog.
 ACTIVE_PFX="active_"               # node-side reattach markers: forge-runs/<pfx><lane>
 NODE_STAGE="etk/emulators"         # node-side rpcs3 staging, relative to $HOME
 HOST_STAGE="emulators"             # host-side rpcs3 staging
-hunt_check() {  # [hunt.py check args] -> rc of the grant check
-    python3 -I "$REPO_ROOT/tools/hunt/hunt.py" check --lane rpcs3 "$@"
-}
 if [ -n "$HUNT_ID" ]; then
-    case "$HUNT_ID" in hunt-[0-9]*) ;; *) echo "--hunt: '$HUNT_ID' is not a grant id" >&2; exit 2 ;; esac
-    [ "$MODE" = cloud ] || { echo "--hunt builds on the grant's node only (no --local)" >&2; exit 2; }
+    printf '%s' "$HUNT_ID" | grep -Eq '^hunt-[A-Za-z0-9._-]+$' || { echo "--hunt: '$HUNT_ID' is not a hunt id" >&2; exit 2; }
+    [ "$MODE" = cloud ] || { echo "--hunt builds on etk-cloud only (no --local)" >&2; exit 2; }
     [ -n "$SEL_LANES" ] || SEL_LANES="rpcs3"
     for L in $SEL_LANES; do
         [ "$L" = rpcs3 ] || { echo "--hunt: lane $L is not a hunt lane (rpcs3 only; turnip hunts are not built yet)" >&2; exit 2; }
@@ -183,8 +177,6 @@ if [ -n "$HUNT_ID" ]; then
     FORGE_STATE="$REPO_ROOT/state/hunt/$HUNT_ID/forge"
     LOGDIR="$FORGE_STATE/logs/$RUNID"
     if [ "$DO_STATUS" != 1 ]; then
-        hunt_check --node-host "$FORGE_HOST" --id "$HUNT_ID" \
-            || { echo "--hunt: REFUSED -- no valid hunt grant for $HUNT_ID on $FORGE_HOST (tools/hunt/hunt.py status)" >&2; exit 3; }
         for v in HUNT_BASE HUNT_FORK HUNT_PATCH HUNT_ARTIFACT; do
             eval "_v=\${$v:-}"
             [ -n "$_v" ] || { echo "--hunt: $v is not set (run it through tools/hunt/hunt.py mint)" >&2; exit 2; }
@@ -804,16 +796,12 @@ if lane_selected rpcs3; then
             tui_step_progress 1 90
             NSHA=$(FSSH "sha256sum \$HOME/$NODE_STAGE/$FORGE_RPCS3_ARTIFACT 2>/dev/null | cut -d' ' -f1")
             mkdir -p "$HOST_STAGE"
-            if [ -n "$HUNT_ID" ] && ! hunt_check --id "$HUNT_ID" >/dev/null; then
-                mark_fail rpcs3 90 "the hunt grant ended during the build: nothing staged (artifact left on the node, ~/$NODE_STAGE)"
-            else
             say "rpcs3: fetching AppImage (~80 MB)"
             tui_rsync 1 90 98 "rpcs3 fetch" "$FORGE_HOST:$NODE_STAGE/$FORGE_RPCS3_ARTIFACT" "$HOST_STAGE/$FORGE_RPCS3_ARTIFACT.forge-tmp"
             if stage_artifact rpcs3 "$HOST_STAGE/$FORGE_RPCS3_ARTIFACT" "$NSHA"; then
                 fp_bank rpcs3 "$HOST_STAGE/$FORGE_RPCS3_ARTIFACT"
                 forge_status rpcs3 DONE 100 "gates green; ${NSHA:0:12}.."
                 tui_step_done 1
-            fi
             fi
         else
             mark_fail rpcs3 50 "lane rc=$LANE_RC — see $LOGDIR/lane_rpcs3.log"

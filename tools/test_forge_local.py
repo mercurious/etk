@@ -116,7 +116,7 @@ class HuntTests(LocalNode):
     def test_hunt_refuses_local(self):
         rc, out = self.forge("--hunt", h.GID, "--local", "rpcs3", "--verbose", FORGE_LOCAL_HOST=LOCAL)
         self.assertNotEqual(rc, 0)
-        self.assertIn("--hunt builds on the grant's node only", out)
+        self.assertIn("--hunt builds on etk-cloud only (no --local)", out)
 
 
 if __name__ == "__main__":

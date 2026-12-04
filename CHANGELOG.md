@@ -26,6 +26,10 @@ All notable changes to the ETK are documented here. This project adheres to [Sem
   the in-game menu's Exit Game does: RPCS3 shuts down gracefully, so caches are saved and the
   session lands as a clean row. Until now a session started over the link could only be
   ended at the rig.
+- **Removed: hunt grants.** The Pitstop TOOLS → Autonomy switch alone now lets the Engineer
+  put and pin test cores on a car; switch it off and the car refuses them and launches its
+  own cores. The `./hunt` front door and the signed grant are gone, and the next install
+  clears the old grant file from the car.
 
 ## [0.11.0] - 2026-11-01 — OpenABL Edition
 

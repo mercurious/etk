@@ -8,8 +8,9 @@ folklore until re-measured; and the park multiplies RR7's base desync ~8x (hunt-
   park_ab.py run GAME [--attach] [--secs 300] [--settle 120] [--label TEXT] [--out DIR]
       one sample: launch (unless --attach: the driver or a macro is already running it), wait for
       the core's perfstat line, skip --settle s, measure --secs s, exit gracefully. run.json holds
-      the core identity, its GTK_SEMA_* env, the arm, and the window's numbers. GAME is anything
-      ./hunt takes (gt5p, gt6, a serial, "ridge racer"); --out defaults to
+      the core identity, its GTK_SEMA_* env, the arm, and the window's numbers. GAME is a short
+      name (gt5p, gt6, ...), a serial, or a unique piece of a title in config/game_status.tsv
+      ("ridge racer"); --out defaults to
       state/park_ab/<date>/<SERIAL>-rN (the next free N).
   park_ab.py report [DIR...]   (default: every run under state/park_ab)
       every run.json under DIR, grouped by game + arm: N, fps / frametime / system busy, and the
@@ -192,10 +193,24 @@ def close_game(rig):
     return f"recover: {r.stdout.strip()[-40:]}"
 
 
+SHORT = {"rr7": "NPUB30457", "gt5p": "NPEA00050", "gthd": "NPEA90002", "gt5": "BCUS98114", "gt6": "BCUS98296"}
+SERIAL_RE = re.compile(r"^[A-Z]{4}\d{5}$")
+
+
 def resolve(game):
-    """The operator's game names, via ./hunt's resolver (one list of names for the whole kit)."""
-    from importlib.machinery import SourceFileLoader
-    return SourceFileLoader("hunt_front_door", os.path.join(ETK, "hunt")).load_module().resolve(game)[0]
+    """A short name, a serial, or a unique piece of a title in config/game_status.tsv -> serial."""
+    t = game.strip()
+    if t.lower() in SHORT:
+        return SHORT[t.lower()]
+    if SERIAL_RE.match(t.upper()):
+        return t.upper()
+    with open(os.path.join(ETK, "config", "game_status.tsv")) as f:
+        rows = [ln.rstrip("\n").split("\t") for ln in f]
+    hits = sorted({p[0] for p in rows if len(p) >= 3 and SERIAL_RE.match(p[0]) and t.lower() in p[2].lower()})
+    if len(hits) != 1:
+        sys.exit(f"park_ab: {'no game matches' if not hits else 'several games match'} {game!r}"
+                 + "".join(f"\n  {s}  {p[2]}" for p in rows if len(p) >= 3 for s in [p[0]] if s in hits))
+    return hits[0]
 
 
 def next_out(serial):

@@ -32,7 +32,7 @@ FALLBACK_PITLINK_TCP = "169.254.170.2:47500"   # the same gadget
 
 
 def read_conf(path=CONF, text=None):
-    """etk.conf KEY="value" lines, parsed, never executed (same rule as hunt/grantctl.read_conf)."""
+    """etk.conf KEY="value" lines, parsed, never executed (etk.conf is data, not a script)."""
     out = {}
     if text is None:
         try:

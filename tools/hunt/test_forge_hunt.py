@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Sandbox harness for `forge.sh --hunt` (P2, docs/AUTONOMY_SPEC.md §3.4). No network, no node.
+"""Sandbox harness for `forge.sh --hunt`. No network, no node.
 
   python3 tools/hunt/test_forge_hunt.py [--against REV]
 
@@ -7,19 +7,16 @@ The real forge.sh and lane_rpcs3.sh run in a sandbox repo whose etk.conf names t
 host `fakenode.invalid`; fake ssh/rsync/docker/sleep sit first on PATH. The fake ssh refuses
 any other host and runs the command locally with HOME=<sandbox>/node, a directory holding a
 real git checkout as the "certified tree", so the worktree, reset, patch-apply and staging
-logic execute for real. tools/hunt/hunt.py is a stub whose answer the test sets.
+logic execute for real.
 
-  [HUNT]    a granted mint builds in <tree>-hunt (a self-contained copy), leaves the certified tree
+  [HUNT]    a mint builds in <tree>-hunt (a self-contained copy), leaves the certified tree
             untouched, stages emulators/hunt/<artifact> (+ .sha256) host- and node-side,
-            keeps status under state/hunt/<id>/forge, uses the active_hunt_ marker, checks the
-            grant with the node fingerprint at preflight and again before staging
-  [REFUSE]  no grant -> exit 3 before any ssh; kernel lane / --local / missing HUNT_* / a
-            non-hunt artifact name -> exit 2; a live certified build -> preflight FAIL
-  [EXPIRY]  a grant that ends mid-build stages nothing
+            keeps status under state/hunt/<id>/forge, uses the active_hunt_ marker
+  [REFUSE]  kernel lane / --local / missing HUNT_* / a bad hunt id / a non-hunt artifact
+            name -> exit 2 before any ssh; a live certified build -> preflight FAIL
   [CERT]    a regular (non-hunt) rpcs3 mint still stages to emulators/ under state/forge,
             and refuses while a hunt build is live
-DISCRIMINATION: --against <rev> runs the suites on forge.sh + lane_rpcs3.sh from <rev>;
-against the pre-P2 commit every HUNT/REFUSE/EXPIRY case fails (--hunt is an unknown arg).
+DISCRIMINATION: --against <rev> runs the suites on forge.sh + lane_rpcs3.sh from <rev>.
 """
 import json
 import os
@@ -87,16 +84,6 @@ else:
     sys.exit(1)
 '''
 
-STUB_HUNT = r'''#!/usr/bin/env python3
-import os, sys
-td = os.environ["SANDBOX"]
-with open(os.path.join(td, "hunt.log"), "a") as f:
-    f.write(" ".join(sys.argv[1:]) + "\n")
-answers = os.environ.get("FAKE_GRANT", "0").split(",")
-n = len(open(os.path.join(td, "hunt.log")).read().splitlines())
-sys.exit(int(answers[min(n, len(answers)) - 1]))
-'''
-
 
 def sh(*cmd, **kw):
     return subprocess.run(cmd, check=True, capture_output=True, text=True, **kw).stdout
@@ -107,7 +94,7 @@ class Sandbox(unittest.TestCase):
         self.td = tempfile.mkdtemp()
         td = self.td
         self.repo, self.node, self.bin = (os.path.join(td, x) for x in ("repo", "node", "bin"))
-        for d in (self.bin, os.path.join(self.repo, "tools", "forge"), os.path.join(self.repo, "tools", "hunt"),
+        for d in (self.bin, os.path.join(self.repo, "tools", "forge"),
                   os.path.join(self.repo, "config"), os.path.join(self.repo, "bin"),
                   os.path.join(self.node, "forge-runs")):
             os.makedirs(d)
@@ -122,7 +109,6 @@ class Sandbox(unittest.TestCase):
         for rel in ("tools/tui.sh", "config/gtk_stack.json", "bin/etk_pitstop.py", "install.sh"):
             shutil.copy(os.path.join(ETK, rel), os.path.join(self.repo, rel))
         self.write(os.path.join(self.repo, "tools", "release_sanity.sh"), "#!/bin/sh\necho stub sanity\n", 0o755)
-        self.write(os.path.join(self.repo, "tools", "hunt", "hunt.py"), STUB_HUNT, 0o755)
         for name, body in (("ssh", FAKE_SSH), ("rsync", FAKE_RSYNC), ("docker", FAKE_DOCKER),
                            ("sleep", "#!/bin/sh\nexec /usr/bin/sleep 0.2\n")):
             self.write(os.path.join(self.bin, name), body, 0o755)
@@ -163,9 +149,9 @@ class Sandbox(unittest.TestCase):
             f.write(body)
         os.chmod(path, mode)
 
-    def forge(self, *args, grant="0", hunt_env=True, timeout=120, **env_over):
+    def forge(self, *args, hunt_env=True, timeout=120, **env_over):
         env = {"PATH": f"{self.bin}:/usr/bin:/bin", "HOME": os.path.join(self.td, "home"), "SANDBOX": self.td,
-               "FAKE_GRANT": grant, "LANG": "C.UTF-8", "TERM": "dumb"}
+               "LANG": "C.UTF-8", "TERM": "dumb"}
         if hunt_env:
             env.update(HUNT_BASE=self.base[:9], HUNT_FORK=self.hfork, HUNT_PATCH=f"{self.hfork}/patches/gt6.patch",
                        HUNT_ARTIFACT=self.art)
@@ -189,7 +175,7 @@ class Sandbox(unittest.TestCase):
 
 
 class HuntTests(Sandbox):
-    def test_granted_mint(self):
+    def test_mint(self):
         rc, out = self.forge("--hunt", GID, "rpcs3", "--verbose")
         self.assertEqual(rc, 0, out[-1500:])
         staged = self.read("repo", "emulators", "hunt", self.art)
@@ -206,9 +192,6 @@ class HuntTests(Sandbox):
         log = self.read("ssh.log")
         self.assertIn("active_hunt_rpcs3", log)
         self.assertNotIn("forge-runs/active_rpcs3", log)
-        checks = self.read("hunt.log").splitlines()
-        self.assertEqual(checks[0], f"check --lane rpcs3 --node-host fakenode.invalid --id {GID}")
-        self.assertEqual(checks[-1], f"check --lane rpcs3 --id {GID}")
 
     def test_reattach_marker_is_separate(self):
         self.live_marker("active_hunt_rpcs3")       # our own live build: reattach to it, not busy
@@ -247,16 +230,12 @@ class HuntTests(Sandbox):
 
 
 class RefuseTests(Sandbox):
-    def test_no_grant(self):
-        rc, out = self.forge("--hunt", GID, "rpcs3", "--verbose", grant="1")
-        self.assertEqual(rc, 3, out)
-        self.assertFalse(self.exists("ssh.log"), "no ssh before the grant check")
-
     def test_bad_requests(self):
         for args, env in (((GID, "kernel"), {}), ((GID, "image"), {}), ((GID, "--local", "rpcs3"), {}),
                           ((GID, "rpcs3"), {"HUNT_ARTIFACT": ""}),
                           ((GID, "rpcs3"), {"HUNT_ARTIFACT": "rpcs3-etk_gtk-edition-0.10.1.AppImage"}),
-                          (("not-an-id", "rpcs3"), {}), ((GID, "rpcs3"), {"HUNT_BASE": "main;reboot"}),
+                          (("not-an-id", "rpcs3"), {}), (("hunt-", "rpcs3"), {}), (("hunt-a;b", "rpcs3"), {}),
+                          ((GID, "rpcs3"), {"HUNT_BASE": "main;reboot"}),
                           ((GID, "rpcs3"), {"HUNT_ARTIFACT": "rpcs3-etk_hunt-x;reboot.AppImage"}),
                           ((GID, "rpcs3"), {"HUNT_PATCH": "/tmp/a;b.patch"}),
                           ((GID, "rpcs3"), {"HUNT_MARKER": "x y"})):
@@ -274,15 +253,6 @@ class RefuseTests(Sandbox):
         self.assertFalse(self.exists("repo", "emulators", "hunt", self.art))
 
 
-class ExpiryTests(Sandbox):
-    def test_grant_ends_mid_build(self):
-        rc, out = self.forge("--hunt", GID, "rpcs3", "--verbose", grant="0,1")
-        self.assertNotEqual(rc, 0)
-        self.assertIn("grant ended during the build", out)
-        self.assertFalse(self.exists("repo", "emulators", "hunt", self.art))
-        self.assertIn("rpcs3\tFAIL", self.read("repo", "state", "hunt", GID, "forge", "status.tsv"))
-
-
 class CertTests(Sandbox):
     def test_regular_mint_unchanged(self):
         rc, out = self.forge("rpcs3", "--verbose", hunt_env=False)
@@ -290,7 +260,6 @@ class CertTests(Sandbox):
         self.assertIn("certified", self.read("repo", "emulators", "rpcs3-etk_gtk-edition-test_linux_aarch64.AppImage"))
         self.assertIn("rpcs3\tDONE", self.read("repo", "state", "forge", "status.tsv"))
         self.assertFalse(self.exists("node", "rpcs3-hunt"))
-        self.assertFalse(self.exists("hunt.log"), "a regular mint never consults the hunt grant")
 
     def test_regular_refuses_beside_a_hunt(self):
         self.live_marker("active_hunt_rpcs3")

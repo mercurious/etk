@@ -156,12 +156,11 @@ PITLINK_PROFILE_BODY = (
     "# ETK Pitlink (Pitstop > TOOLS). Engineer link into RPCS3 -- see "
     "docs/PITLINK_SPEC.md.\n" + "".join(e + "\n" for e in PITLINK_EXPORTS))
 
-# TOOLS > Autonomy (docs/AUTONOMY_SPEC.md §5): the operator's kill switch, AT THE CAR, for
-# an Engineer's autonomous crash hunt. A hunt also needs a grant the operator signed
-# (tools/hunt/grant.sh), so "on" alone changes nothing; "off" stops every hunt here at once:
-# the car daemon refuses put/pin and the launch wrapper ignores the hunt override (both read
-# this file at each request / launch). Default off: absent = off, so no install ever lets a
-# hunt act. on = the file holds "on".
+# TOOLS > Autonomy: the operator's switch, AT THE CAR, and the only gate on an Engineer's
+# crash hunt swapping test cores here. Off: the car daemon refuses put/pin and the launch
+# wrapper ignores the hunt override (both read this file at each request / launch), so
+# "off" stops every hunt here at once. Default off: absent = off, so no install ever lets
+# a hunt act. on = the file holds "on".
 AUTONOMY_FILE = os.environ.get('AUTONOMY_FILE', "/storage/.config/etk-autonomy")
 
 # DRIVER BUILD selector (Stage IV — catalog of bindable Turnip .so builds).
@@ -3156,7 +3155,7 @@ def _autonomy_status(was, now):
     if now == was:
         return f"Autonomy: still {now} - could not save the setting"
     if now == "on":
-        return "Autonomy: on - a granted hunt may act on this car"
+        return "Autonomy: on - the Engineer may swap test cores here"
     return "Autonomy: off - hunts stopped at this car, now"
 
 
@@ -6608,7 +6607,7 @@ def draw_tools(stdscr, state):
             put(ty + 1, 4, "on / off  (CONFIRM toggles; applies next launch)",
                 curses.A_DIM)
         elif cur == _TOOLS_AUTONOMY_IDX:
-            put(ty, 4, "Lets a granted Engineer hunt swap cores here.",
+            put(ty, 4, "Lets the Engineer swap test cores here.",
                 curses.A_DIM)
             put(ty + 1, 4, "on / off  (CONFIRM toggles; off stops it now)",
                 curses.A_DIM)

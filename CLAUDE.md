@@ -27,18 +27,18 @@ pointer; git history is its archive.) Don't re-derive documented facts live: fro
   humans' machines; the PRODUCT, not the source: ordinary dev pushes to `origin/main` are
   normal). `--dry-run`/`--status` are NOT exemptions. The test for a tool not on the list:
   could it brick hardware, spend someone's money, or reach another human's computer? Any
-  yes = hand it over; when unsure, it crosses — ask. **Hunt grants (§1.1, `docs/AUTONOMY_SPEC.md`):**
-  only while `tools/hunt/hunt.py status` says VALID may the Engineer mint/inject, and only through
-  `hunt.py`; the guard hook (`tools/hunt/guard.py`) denies the raw controls either way.
+  yes = hand it over; when unsure, it crosses — ask. **Test cores (§1.1):** with the car's
+  Pitstop TOOLS → Autonomy switch on, the Engineer may mint/put/pin test cores through
+  `tools/hunt/hunt.py`; car8 lift access is unchanged.
 - **CAR8 STATUS (§1.1, operator 2026-10-31): unavailable until further notice.** Plan nothing
   on it; car12 is the only live car. The lift rule below applies again only when the operator
   brings car8 back.
 - **CAR8 LIFT ACCESS (§1.1, operator 2026-10-24) — the standing exception.** car8 is the
   headless test car (dead panel/touch, nothing to protect): on car8 the Engineer has blanket
-  access, with no grant and no handoff. It runs install/uninstall/forge for car8, reboots it,
+  access, with no handoff. It runs install/uninstall/forge for car8, reboots it,
   and changes any kernel, driver, core or Pitstop setting itself. Never extends to publish,
-  car12, this host or another machine; the guard enforces the scope (car8's pinned ssh names
-  + `etk.conf CAR="car8"`).
+  car12, this host or another machine; the scope is car8's pinned ssh names
+  + `etk.conf CAR="car8"`.
 - **The operator runs the controls; Claude preps and hands off** (everywhere but car8). Never reboot the rig
   remotely; never run install/forge/publish "to check." A handoff ends with the exact
   command in its own ```bash fenced block (ONE command, no `$`) so the operator gets a Run

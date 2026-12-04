@@ -12,7 +12,7 @@
 #   ANAME   staged artifact name under $STAGE
 #   RUNDIR  this run's directory (logs, banked diffs, pushed scripts)
 #   STAGE   node-side staging dir (default ~/etk/emulators; a hunt mint stages to
-#           ~/etk/emulators/hunt, out of the image lane's way -- docs/AUTONOMY_SPEC.md)
+#           ~/etk/emulators/hunt, out of the image lane's way)
 #
 # Encoded traps (ForgeScript_Handoff_20260807 §3.1):
 #   * .ci/build-linux-aarch64.sh does `mkdir build` and FAILS if build/ exists

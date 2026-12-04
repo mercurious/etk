@@ -13,8 +13,8 @@ Garage (the link's second target, JSON lines): launch / running / games / notify
 through EmulationStation's own local API (127.0.0.1:1234) -- a launch is exactly a menu launch
 (runemu.sh, the per-title core wrapper, the human's pad as Player 1); log / dump_threads (RPCS3's
 log and ARMSX3's on-request thread dump); debug_env (allow-listed ARMSX3_* env for the next
-launch, profile.d 099); hunt_status / put / pin / unpin / hunt_end -- the car's side of a hunt
-grant (docs/AUTONOMY_SPEC.md §3.3, §4).
+launch, profile.d 099); hunt_status / put / pin / unpin / hunt_end -- the car's side of a hunt,
+gated only by the operator's Pitstop TOOLS -> Autonomy switch.
 
 Safety: configfs is volatile (a reboot restores stock); functionfs is mounted no_disconnect=1
 so a dead daemon cannot unbind the gadget under NCM; the attach rebinds the UDC and VERIFIES
@@ -62,11 +62,10 @@ DEBUG_ENV_FILE = os.environ.get("ETK_DEBUG_ENV_FILE", "/storage/.config/profile.
 DEBUG_ENV_KEY = re.compile(r"^ARMSX3_[A-Z0-9_]+$")
 DEBUG_ENV_VAL = re.compile(r"^[A-Za-z0-9_.,:-]*$")
 SERIAL = re.compile(r"\b([A-Z]{4}\d{5})\b")
-# Hunt grants (docs/AUTONOMY_SPEC.md §3.3, §4): the car's own check, independent of the host.
-# put / pin write only emulators/hunt/ and drivers/hunt/, and only while the rig grant that
-# grant.sh mirrored here is unexpired by the car's clock, names THIS car's USB serial, and the
-# operator's Pitstop TOOLS -> Autonomy switch is on. Undoing (unpin, hunt_end) needs neither.
-HUNT_GRANT_FILE = os.environ.get("ETK_HUNT_GRANT_FILE", "/storage/.config/etk-hunt.grant")
+# Hunts: the car's own gate, independent of the host. put / pin write only emulators/hunt/
+# and drivers/hunt/, and only while the operator's Pitstop TOOLS -> Autonomy switch is on.
+# Undoing (unpin, hunt_end) works with the switch off.
+GAME_SERIAL = re.compile(r"[A-Z]{4}\d{5}")
 AUTONOMY_FILE = os.environ.get("ETK_AUTONOMY_FILE", "/storage/.config/etk-autonomy")
 ETK_ROOT = os.environ.get("ETK_ROOT", "/storage/games-internal/roms/etk")
 GADGET_SERIAL = G + "/strings/0x409/serialnumber"
@@ -75,7 +74,6 @@ HUNT_KINDS = {  # kind -> (dir under ETK_ROOT, name rule, size cap)
     "driver": ("drivers/hunt", re.compile(r"^etk_turnip_hunt-[A-Za-z0-9._-]+\.so$"), 128 << 20),
 }
 PUT_CHUNK_MAX = 1 << 20
-CLOCK_SKEW = 300
 
 # ---- FunctionFS ABI (include/uapi/linux/usb/functionfs.h) ---------------------------------
 DESC_MAGIC_V2, STRINGS_MAGIC = 3, 2
@@ -462,7 +460,7 @@ def debug_env(req):
     return {"file": DEBUG_ENV_FILE, "env": read_debug_env()}
 
 
-# ---- hunt ops (docs/AUTONOMY_SPEC.md §3.3) -------------------------------------------------
+# ---- hunt ops -------------------------------------------------------------------------------
 
 def hunt_dir(kind):
     return os.path.join(ETK_ROOT, HUNT_KINDS[kind][0])
@@ -470,15 +468,6 @@ def hunt_dir(kind):
 
 def override_file():
     return os.path.join(hunt_dir("core"), "override.tsv")
-
-
-def rig_grant():
-    """grant.sh's key=value mirror, or None."""
-    try:
-        with open(HUNT_GRANT_FILE) as f:
-            return dict(ln.rstrip("\n").split("=", 1) for ln in f if "=" in ln)
-    except OSError:
-        return None
 
 
 def own_serial():
@@ -494,34 +483,14 @@ def autonomy():
         return "off"
 
 
-def gate_problems(game=None, now=None):
-    now = time.time() if now is None else now
-    g = rig_grant()
-    if g is None:
-        return ["no rig grant (the operator issues one: tools/hunt/grant.sh issue)"]
-    p = []
-    try:
-        exp, iss = int(g.get("expires_epoch", "0")), int(g.get("issued_epoch", "0"))
-    except ValueError:
-        return ["the rig grant is malformed"]
-    if now >= exp:
-        p.append(f"the rig grant expired at {g.get('expires_at')}")
-    if now < iss - CLOCK_SKEW:
-        p.append("the car's clock is behind the grant's issue time (unsynced?): expiry cannot be judged")
-    if g.get("usb_serial") != own_serial():
-        p.append("the rig grant names another car's USB serial")
-    if autonomy() != "on":
-        p.append("Pitstop TOOLS -> Autonomy is off")
-    if game is not None and game != g.get("game"):
-        p.append(f"game {game} is outside the grant ({g.get('game')})")
-    return p
+def gate_problems():
+    return [] if autonomy() == "on" else ["Pitstop TOOLS -> Autonomy is off"]
 
 
-def gate(game=None):
-    p = gate_problems(game)
+def gate():
+    p = gate_problems()
     if p:
         raise PermissionError("hunt refused at the car: " + "; ".join(p))
-    return rig_grant()
 
 
 def read_override():
@@ -554,7 +523,7 @@ def write_atomic(path, data):
 
 
 def write_override(rows):
-    body = "# ETK hunt override (garage pin) -- the launch wrapper honours it only under a valid rig grant\n"
+    body = "# ETK hunt override (garage pin) -- the launch wrapper honours it only while Autonomy is on\n"
     body += "".join(f"{g}\t{r['core']}\t{r['driver']}\n" for g, r in sorted(rows.items()))
     write_atomic(override_file(), body.encode())
 
@@ -581,7 +550,7 @@ def hunt_files(kind):
 
 
 def hunt_status(req):
-    return {"grant": rig_grant(), "refusals": gate_problems(), "autonomy": autonomy(), "serial": own_serial(),
+    return {"autonomy": autonomy(), "refusals": gate_problems(), "serial": own_serial(),
             "now": int(time.time()), "override": read_override(),
             "files": {k: hunt_files(k) for k in HUNT_KINDS}}
 
@@ -630,7 +599,10 @@ def hunt_put(req):
 
 def hunt_pin(req):
     """{"game", "core"?, "driver"?} -- the wrapper runs this game on these hunt artifacts."""
-    g = gate(req.get("game"))
+    game = str(req.get("game", ""))
+    if not GAME_SERIAL.fullmatch(game):
+        raise ValueError(f"pin: {game!r} is not a game serial")
+    gate()
     row = {"core": "-", "driver": "-"}
     for kind in HUNT_KINDS:
         name = req.get(kind)
@@ -646,14 +618,14 @@ def hunt_pin(req):
     if row == {"core": "-", "driver": "-"}:
         raise ValueError("pin: name a core and/or a driver")
     rows = read_override()
-    rows[g["game"]] = row
+    rows[game] = row
     write_override(rows)
-    log(f"garage: hunt pin {g['game']} core={row['core']} driver={row['driver']}")
+    log(f"garage: hunt pin {game} core={row['core']} driver={row['driver']}")
     return {"override": read_override()}
 
 
 def hunt_unpin(req):
-    """{"game"} or {"all": true}. Undoing needs no grant."""
+    """{"game"} or {"all": true}. Works with Autonomy off."""
     rows = read_override()
     if req.get("all"):
         rows = {}
@@ -665,7 +637,7 @@ def hunt_unpin(req):
 
 
 def hunt_end(req):
-    """Back to the certified car: no overrides, no hunt artifacts, no debug env, no rig grant."""
+    """Back to the certified car: no overrides, no hunt artifacts, no debug env."""
     removed = []
     for kind in HUNT_KINDS:
         d = hunt_dir(kind)
@@ -676,11 +648,6 @@ def hunt_end(req):
             except OSError:
                 pass
     debug_env({"action": "clear"})
-    try:
-        os.remove(HUNT_GRANT_FILE)
-        removed.append(HUNT_GRANT_FILE)
-    except FileNotFoundError:
-        pass
     log(f"garage: hunt_end removed {len(removed)} files")
     return {"removed": removed}
 

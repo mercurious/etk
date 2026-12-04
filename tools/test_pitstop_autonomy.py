@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""ETK -- host-side regression tests for the AUTONOMY switch (Pitstop TOOLS, hunt grants P3).
+"""ETK -- host-side regression tests for the AUTONOMY switch (Pitstop TOOLS, hunts P3).
 
 Run from the repo root:   python3 tools/test_pitstop_autonomy.py
 
-docs/AUTONOMY_SPEC.md §5: the operator's kill switch for an Engineer's crash hunt, at the
-car. /storage/.config/etk-autonomy holding "on" = on; anything else = off (the default).
+The operator's switch, at the car, and the only gate on an Engineer's crash hunt swapping
+test cores. /storage/.config/etk-autonomy holding "on" = on; anything else = off (the default).
 Three parties read it -- Pitstop (this switch), the car daemon (garage put/pin) and the
 launch wrapper (the hunt override) -- so the suites pin all three to one path and one test.
 
@@ -20,7 +20,7 @@ launch wrapper (the hunt override) -- so the suites pin all three to one path an
               reachable (its row drawn when it is the cursor); nothing lands on the footer
   [CONTRACT]  Pitstop's default path == the daemon's AUTONOMY_FILE == the wrapper's path in
               install.sh, and all three treat only "on" as on
-  [UNINSTALL] uninstall.sh removes the switch, the rig grant and the hunt dirs (CLEAN)
+  [UNINSTALL] uninstall.sh removes the switch and the hunt dirs (CLEAN)
 DISCRIMINATION: against the pre-P3 files every suite fails:
     git show 5865a7f:bin/etk_pitstop.py > /tmp/p.py
     ETK_PITSTOP=/tmp/p.py python3 tools/test_pitstop_autonomy.py
@@ -226,7 +226,7 @@ def _draw():
             check(f"{w}x{h} [{want}]: the row reads in full",
                   [t for r, c, t in scr.writes if c == 6 and t.startswith(f"{a + 1}. ")], [full])
             check(f"{w}x{h} [{want}]: nothing on the footer", [r for r, _, _ in scr.writes if r > h - 4], [])
-            helps = [t for r, c, t in scr.writes if c == 4 and ("granted Engineer hunt" in t or "CONFIRM toggles" in t)]
+            helps = [t for r, c, t in scr.writes if c == 4 and ("swap test cores" in t or "CONFIRM toggles" in t)]
             if h >= 22:
                 check(f"{w}x{h} [{want}]: both help lines", len(helps), 2)
                 check(f"{w}x{h} [{want}]: every entry drawn",
@@ -261,14 +261,14 @@ def _contract():
 
 @suite("UNINSTALL")
 def _uninstall():
-    """the switch, the rig grant and the hunt dirs go (CLEAN heredoc)."""
+    """the switch and the hunt dirs go (CLEAN heredoc)."""
     with open(UNINSTALL) as f:
         lines = f.read().splitlines()
     start = next(i for i, ln in enumerate(lines) if re.search(r"<<\s*'?CLEAN'?\s*$", ln))
     end = next(i for i in range(start + 1, len(lines)) if lines[i] == "CLEAN")
     body = "\n".join(lines[start + 1:end])
-    for p in ("/storage/.config/etk-autonomy", "/storage/.config/etk-hunt.grant"):
-        check_true(f"rm -f {p}", re.search(r"rm -f [^\n]*" + re.escape(p) + r"(\s|$)", body))
+    p = "/storage/.config/etk-autonomy"
+    check_true(f"rm -f {p}", re.search(r"rm -f [^\n]*" + re.escape(p) + r"(\s|$)", body))
     check_true("rm -rf the hunt cores + drivers",
                re.search(r"rm -rf \$ETK_ROOT/emulators/hunt \$ETK_ROOT/drivers/hunt", body))
 

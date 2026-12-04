@@ -1,17 +1,17 @@
 #!/usr/bin/env python3
-"""The per-title core launch wrapper's HUNT OVERRIDE (P3, docs/AUTONOMY_SPEC.md §4), run for real.
+"""The per-title core launch wrapper's HUNT OVERRIDE, run for real.
 
   python3 tools/hunt/test_wrapper_hunt.py [--against REV]
 
 Extracts the wrapper install.sh generates (the 'WRAP' heredoc of STEP 6.55), points its
 fixed rig paths into a sandbox, and launches a game through it. Each core and the
 default build (rpcs3-sa.custom) are stub scripts that print who they are and the Vulkan ICD they got.
-  [HONOUR]  grant for this title + unexpired + this car's serial + Autonomy on -> the hunt
-            core runs (ledger token hunt:<name>); a driver pin exports a per-launch ICD whose
-            library_path is the hunt .so
-  [IGNORE]  no grant, Autonomy off/absent, expired, the car clock behind the issue time,
-            another car's serial, another title, a traversal or non-hunt name, a missing
-            file: the wrapper's own choice stands (the core_map pin, else the default)
+  [HONOUR]  an override row for this title + Autonomy on -> the hunt core runs (ledger token
+            hunt:<name>); a driver pin exports a per-launch ICD whose library_path is the
+            hunt .so
+  [IGNORE]  Autonomy off/absent/not exactly "on", a row for another title, a traversal or
+            non-hunt name, a missing file: the wrapper's own choice stands (the core_map
+            pin, else the default)
   [BASE]    with no hunt at all a core_map pin and the default behave as before; a legacy
             `certified` row (or `default`) runs the default, ledger token `default`
   [STOCK]   a `stock` pin execs ROCKNIX's own rpcs3-sa through the bind script's handle
@@ -28,13 +28,11 @@ import shutil
 import subprocess
 import sys
 import tempfile
-import time
 import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ETK = os.path.abspath(os.path.join(HERE, "..", ".."))
 AGAINST = None
-SERIAL = "32906f627cfd1e17bcbecbc8a2f0e2cd"
 GAME = "BCUS98296"
 HCORE = "rpcs3-etk_hunt-20261011-gt6-m01_armsx3-a74a0f3e0_linux_aarch64.AppImage"
 HDRV = "etk_turnip_hunt-26.2.3-x.so"
@@ -59,7 +57,6 @@ class Wrapper(unittest.TestCase):
         self.etk = os.path.join(self.st, "games-internal", "roms", "etk")
         src = wrapper_source()
         for real, fake in (("/storage/", self.st + "/"),
-                           ("/sys/kernel/config/usb_gadget/cdc/strings/0x409/serialnumber", os.path.join(td, "serial")),
                            ("/usr/share/vulkan/icd.d/", os.path.join(td, "icd.d") + "/"),
                            ("/tmp/etk-hunt-icd.json", os.path.join(td, "hunt-icd.json")),
                            ("/run/etk-rpcs3-stock/", os.path.join(td, "stock") + "/")):
@@ -79,10 +76,8 @@ class Wrapper(unittest.TestCase):
         self.w(os.path.join(td, "icd.d", "freedreno_icd.aarch64.json"),
                '{"file_format_version": "1.0.0", "ICD": {"library_path": "/usr/lib/libvulkan_freedreno.so", '
                '"api_version": "1.4.318"}}\n')
-        self.w(os.path.join(td, "serial"), SERIAL + "\n")
-        self.override(HCORE, "-")
-        self.grant()
         self.autonomy("on")
+        self.override(HCORE, "-")
 
     def tearDown(self):
         shutil.rmtree(self.td, ignore_errors=True)
@@ -92,13 +87,6 @@ class Wrapper(unittest.TestCase):
         with open(path, "w") as f:
             f.write(body)
         os.chmod(path, mode)
-
-    def grant(self, **over):
-        now = int(time.time())
-        g = {"id": "hunt-20261011-gt6", "game": GAME, "expires_epoch": now + 3600, "issued_epoch": now - 60,
-             "usb_serial": SERIAL}
-        g.update(over)
-        self.w(os.path.join(self.st, ".config", "etk-hunt.grant"), "".join(f"{k}={v}\n" for k, v in g.items()))
 
     def autonomy(self, state):
         self.w(os.path.join(self.st, ".config", "etk-autonomy"), state + "\n")
@@ -139,10 +127,6 @@ class Ignore(Wrapper):
         self.assertEqual(out, "DEFAULT icd=none")
         self.assertNotIn("hunt", token)
 
-    def test_no_grant(self):
-        os.remove(os.path.join(self.st, ".config", "etk-hunt.grant"))
-        self.falls_back()
-
     def test_autonomy_off(self):
         self.autonomy("off")
         self.falls_back()
@@ -151,20 +135,8 @@ class Ignore(Wrapper):
         os.remove(os.path.join(self.st, ".config", "etk-autonomy"))
         self.falls_back()
 
-    def test_expired(self):
-        self.grant(expires_epoch=int(time.time()) - 1)
-        self.falls_back()
-
-    def test_clock_behind(self):
-        self.grant(issued_epoch=int(time.time()) + 3600, expires_epoch=int(time.time()) + 7200)
-        self.falls_back()
-
-    def test_other_car(self):
-        self.grant(usb_serial="ffff")
-        self.falls_back()
-
     def test_other_title(self):
-        self.grant(game="NPEA00050")
+        self.override(HCORE, "-", game="NPEA00050")
         self.falls_back()
 
     def test_bad_names(self):
