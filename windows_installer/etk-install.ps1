@@ -619,7 +619,7 @@ Write-Step 6 $TOTAL "STEP 6.55: RPCS3 GTK EDITION (default emulator)..."
 # The DEFAULT core only = install.sh CORE_CATALOG's first entry: Windows has no
 # core catalog (STEP 6.552 is not ported), so the previous release's core is not fetched.
 $defaultRpcs3    = "rpcs3-etk_gtk-edition-0.12.0_rpcs3-fecb84e14_linux_aarch64.AppImage"  # lockstep with install.sh CORE_CATALOG[0]
-$defaultRpcs3Sha = "69fda53d300627c2db00a075fef5f81024aea1f26995d416fa9a03f014131ca7"
+$defaultRpcs3Sha = "881ddb8ed68c3120d2bb969557b8e97e4f8d20bdefd1c582808c2e9dc958ca92"
 $rpcs3StageSrc = $null
 if ($Rpcs3AppImage -eq "stock") {
     Write-Note "RPCS3: stock ROCKNIX build selected (etk-env.ps1 opt-out)."

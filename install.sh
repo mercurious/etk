@@ -3139,7 +3139,7 @@ rm -f "$TURNIP_OUT_FILE"
 # kept for regression testing)]; both ship as v0.12.0 release assets.
 CORE_CATALOG="rpcs3-etk_gtk-edition-0.12.0_rpcs3-fecb84e14_linux_aarch64.AppImage rpcs3-etk_gtk-edition-0.11.0_rpcs3-b19cedaaf_linux_aarch64.AppImage"
 core_sha() { case "$1" in
-    rpcs3-etk_gtk-edition-0.12.0_rpcs3-fecb84e14_linux_aarch64.AppImage) echo "69fda53d300627c2db00a075fef5f81024aea1f26995d416fa9a03f014131ca7" ;;
+    rpcs3-etk_gtk-edition-0.12.0_rpcs3-fecb84e14_linux_aarch64.AppImage) echo "881ddb8ed68c3120d2bb969557b8e97e4f8d20bdefd1c582808c2e9dc958ca92" ;;
     rpcs3-etk_gtk-edition-0.11.0_rpcs3-b19cedaaf_linux_aarch64.AppImage) echo "c416435d7cc0b07e3bed5b112f39c1b3ba27b02e4416c4cc09dc47e8fc5ddbd5" ;;
     *) echo "" ;; esac; }
 rig_toast 60 "RPCS3 core staging" || true
