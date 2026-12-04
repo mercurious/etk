@@ -519,13 +519,26 @@ if lane_selected rpcs3; then
             # the fork's committed -dev patches is known, not unknown: reverse-check the newest
             # few other cumulative patches on the node (the same test the pin just failed; a
             # sha of the banked diff is NOT reliable -- git's index lines differ by tree).
+            # The same goes for an earlier committed version of the SAME patch file (2026-12-04:
+            # the 0.12.0 patch gained Rolling start under its unchanged name, and the node tree,
+            # still at the 12-02 0.12.0 rest, failed here as UNKNOWN): check those too.
             _prev=""
-            for _p in $(ls -t "$(dirname "$FORGE_RPCS3_PATCH")"/*-dev.patch 2>/dev/null | grep -vxF "$FORGE_RPCS3_PATCH" | head -3); do
+            _pdir=$(mktemp -d)
+            _fork=$(dirname "$(dirname "$FORGE_RPCS3_PATCH")")
+            _rel="patches/$(basename "$FORGE_RPCS3_PATCH")"
+            for _c in $(git -C "$_fork" log -n 4 --format=%h -- "$_rel" 2>/dev/null); do
+                git -C "$_fork" show "$_c:$_rel" 2>/dev/null | cmp -s - "$FORGE_RPCS3_PATCH" && continue
+                git -C "$_fork" show "$_c:$_rel" > "$_pdir/$_c.$(basename "$FORGE_RPCS3_PATCH")" 2>/dev/null \
+                    || rm -f "$_pdir/$_c.$(basename "$FORGE_RPCS3_PATCH")"
+            done
+            for _p in $(ls -t "$(dirname "$FORGE_RPCS3_PATCH")"/*-dev.patch 2>/dev/null | grep -vxF "$FORGE_RPCS3_PATCH" | head -3) \
+                      $(ls "$_pdir"/* 2>/dev/null); do
                 FTAR -C "$(dirname "$_p")" "$(basename "$_p")" | FPUSH_TAR "$RRUNDIR"
                 if FSSH "cd '$FORGE_RPCS3_TREE' && git apply -R --check \$HOME/$RRUNDIR/$(basename "$_p") 2>/dev/null"; then
                     _prev=$(basename "$_p"); break
                 fi
             done
+            rm -rf "$_pdir"
             if [ -n "$_prev" ]; then
                 TREE_STATE="patch-applied (previous pin $_prev; the lane resets to base)"
             else
