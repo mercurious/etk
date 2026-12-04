@@ -4,6 +4,15 @@ All notable changes to the ETK are documented here. This project adheres to [Sem
 
 ## [0.12.0] - unreleased — Mic Drop Edition
 
+- **Rolling start (opt-in): Gran Turismo 5 Prologue runs 12–14% faster.** RPCS3 hands the GPU
+  each frame in a few big batches, so the GPU sits idle while the frame is being built, and
+  then the game stalls waiting for it to catch up. With Rolling start on, the core sends the
+  GPU work every 100 draws, so it starts while the frame is still being drawn. On car12, the
+  same saved race replay went from 20.4 to 22.9 fps at Daytona and from 17.6 to 20.0 fps at
+  High Speed Ring. It is off by default: with it on, GPU hang recoveries (brief freezes) came
+  about twice as often in our tests. To try it, add `GTK_ROLLING_START=100` to `etk.conf`'s
+  `RPCS3_ENV_FLAGS`.
+
 - **The boot line names the ROCKNIX release the device runs.** `ROCKNIX-GTK 0.12.0-20261202 --
   Mic Drop Edition -- kernel 0.7.1`: the date is the OS's own (`/etc/os-release`), no longer the
   kernel file's, and the kit keeps it true after every ROCKNIX update.

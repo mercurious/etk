@@ -13,6 +13,7 @@
 # A replay's end = the top-left menu logo back on two polls in a row. Stops when the rig probe
 # writes DONE, MAX_LOOPS is reached, or a step cannot be confirmed (it never presses blind).
 # Writes OUT_DIR/replays.jsonl: {"slot","t_start","t_end"} on the host clock (NTP-synced to the rig).
+# RL_HOOK=fn: called as `fn N SLOT` just before replay N's load is confirmed (an A/B arm switch).
 RL_HERE="$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")" && pwd)"
 
 rl_press() {  # PRESS=mcp: this shell's MCP tool (it holds the wheel); else the Pitlink CLI
@@ -78,6 +79,7 @@ replay_loop() {
         if [ "${rl_st#list }" != "$rl_slot" ]; then echo "$(date +%T) STOP: could not select slot $rl_slot"; return 1; fi
         for rl_try in 1 2 3; do rl_press cross; sleep 2.5; rl_st=$(rl_panel); [ "$rl_st" = confirm ] && break; done
         if [ "$rl_st" != confirm ]; then echo "$(date +%T) STOP: no load dialog (panel: $rl_st)"; return 1; fi
+        if [ -n "${RL_HOOK:-}" ] && ! "$RL_HOOK" "$rl_n" "$rl_slot"; then echo "$(date +%T) STOP: hook failed"; return 1; fi
         for rl_try in 1 2 3; do rl_press cross; sleep 3; rl_st=$(rl_panel); [ "$rl_st" = none ] && break; done
         if [ "$rl_st" != none ]; then echo "$(date +%T) STOP: load dialog stuck (panel: $rl_st)"; return 1; fi
         rl_ts=$(date +%s); echo "$(date +%T) replay $rl_n slot $rl_slot loading"
