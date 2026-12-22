@@ -4436,16 +4436,19 @@ def _self_update_apply(info):
         _copy_tree("bin")
         _copy_tree("scripts")
         # tools/ push-list parity with install.sh STEP 3 (never wholesale).
-        os.makedirs(os.path.join(base, "tools"), exist_ok=True)
-        for rel in ("tools/etk_drift.py", "tools/vault_sweep.sh",
-                    "tools/rocknix-bin/wl-mirror",
-                    "tools/rocknix-bin/chiaki"):
+        os.makedirs(os.path.join(base, "tools", "pitlink"), exist_ok=True)
+        for rel, dst in (
+                ("tools/etk_drift.py", "tools/etk_drift.py"),
+                ("tools/vault_sweep.sh", "tools/vault_sweep.sh"),
+                ("tools/rocknix-bin/wl-mirror", "tools/wl-mirror"),
+                ("tools/rocknix-bin/chiaki", "tools/chiaki"),
+                ("tools/pitlink/plusb.py", "tools/pitlink/plusb.py")):
             sp = os.path.join(src, rel)
             if os.path.isfile(sp):
-                dp = os.path.join(base, "tools", os.path.basename(rel))
+                dp = os.path.join(base, dst)
                 shutil.copy2(sp, dp)
                 os.chmod(dp, 0o755)
-                synced.append("tools/" + os.path.basename(rel))
+                synced.append(dst)
         # config deploy-set parity with install.sh STEP 5 (never the
         # config_<ID>.yml reference mirrors, never the operator's etk.conf).
         cfg_set = ("pitstop_fields.json", "power_profiles.json",

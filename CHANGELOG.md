@@ -19,6 +19,8 @@ Stack: RPCS3 **GTK Edition 0.12.0** (upstream RPCS3 `fecb84e14`) · Mesa Turnip 
 - **Skate 3 (BLUS30464) crashes on the 0.12.0 core.** Pin it to `0.10.1` in Pitstop's
   TUNING > CORE. The macOS / Linux installer brings that core; the card image and the Windows
   installer carry 0.12.0 only.
+- **Chiaki Remote Play does not start on ROCKNIX 20261202.** The OS moved to a newer ffmpeg than
+  our build uses. The Tools entry is still there; an update will bring it back.
 
 ### Changes
 
@@ -29,6 +31,10 @@ Stack: RPCS3 **GTK Edition 0.12.0** (upstream RPCS3 `fecb84e14`) · Mesa Turnip 
   drawn. Raced on car12: Gran Turismo 5 Prologue went from 25.5 to 28.8 fps at Fuji (+13%), GT HD
   Concept from 46.5 to 49.8 fps, and Gran Turismo 6 from 11.9 to 12.7 fps. It is on for every game;
   `GTK_SPLIT_INJECTION=0` in `etk.conf`'s `RPCS3_ENV_FLAGS` turns it off.
+
+- **The card image carries the whole kit.** Pitlink over USB, the external display mirror and
+  PADDOCK's game installer were missing files on a flashed card, and worked only after a host
+  install. Pitstop's **Check for ETK Updates** now brings Pitlink's USB file too.
 
 - **The boot line names the ROCKNIX release the device runs.** `ROCKNIX-GTK 0.12.0-20261202 --
   Mic Drop Edition -- kernel 0.7.1`: the date is the OS's own (`/etc/os-release`), no longer the

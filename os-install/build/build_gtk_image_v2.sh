@@ -128,8 +128,20 @@ ER="$SEED/games-internal/roms/etk"; mkdir -p "$ER/tools"
 for d in bin scripts config; do
   rsync -a --exclude='__pycache__' --exclude='*.pyc' --exclude='.DS_Store' "$REPO/$d" "$ER/"
 done
-cp "$REPO/tools/etk_drift.py" "$ER/tools/" 2>/dev/null || true
-cp "$REPO/tools/vault_sweep.sh" "$ER/tools/" 2>/dev/null || true
+# The rest of what install.sh pushes under $ETK_ROOT, "<repo path> <path on the card>". A card never
+# runs install.sh, so a file missing here is a dead feature on it (0.12.0 card walk: no plusb.py, and
+# Pitlink USB crash-looped). tools/test_seed_gen.sh holds this list to install.sh's.
+# --- card tools (begin) ---
+CARD_TOOLS="tools/etk_drift.py tools/etk_drift.py
+tools/vault_sweep.sh tools/vault_sweep.sh
+tools/rocknix-bin/wl-mirror tools/wl-mirror
+tools/rocknix-bin/chiaki tools/chiaki
+tools/pitlink/plusb.py tools/pitlink/plusb.py
+pro-tuning/install-protune.sh pro-tuning/install-protune.sh"
+# --- card tools (end) ---
+while read -r _src _dst; do
+  install -D -m 0755 "$REPO/$_src" "$ER/$_dst" || die "could not stage $_src on the card"
+done <<< "$CARD_TOOLS"
 # chmod +x every daemon/script (v1's 203/EXEC fix — git ships some non-+x)
 find "$ER/bin" "$ER/scripts" -type f \( -name '*.sh' -o -name '*.py' \) -exec chmod 0755 {} +
 # .kit_commit: the card says which kit it carries, as install.sh STEP 3 stamps a rig

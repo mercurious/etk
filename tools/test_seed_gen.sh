@@ -233,5 +233,15 @@ grep -q 'ETKR/.seed_config' "$R/os-install/build/mount-storage.sh" 2>/dev/null &
 grep -q 'printf .%s.n. "\$KIT_COMMIT" > "\$ER/.kit_commit"' "$LANE" 2>/dev/null && ok "image lane stamps .kit_commit (the v0.10.0 card read it unstamped)" || bad "image lane does not stamp .kit_commit"
 grep -q 'SEED_CONFIG=/work/build/seed_config' tools/forge/lane_image.sh 2>/dev/null && [ -z "$REV" ] && bad "lane_image.sh still passes the static seed_config snapshot" || ok "lane_image.sh no longer stages the static seed_config snapshot"
 
+# --- 9. every tool install.sh pushes under $ETK_ROOT rides the card and the couch update ------
+PUSHED=$(grep -oE '\./(tools|pro-tuning)/[A-Za-z0-9_./-]+ "?\$RIG_SSH:\$ETK_ROOT/(tools|pro-tuning)/' "$INST" | sed 's|^\./||; s| .*||' | sort -u)
+CARD=$(sed -n '/# --- card tools (begin) ---/,/# --- card tools (end) ---/p' "$LANE" 2>/dev/null)
+[ "$(printf '%s\n' "$PUSHED" | grep -c .)" -ge 6 ] && ok "install.sh's tool pushes are found ($(printf '%s\n' "$PUSHED" | wc -l | tr -d ' '))" || bad "install.sh's tool pushes were not parsed: $PUSHED"
+for s in $PUSHED; do
+    printf '%s\n' "$CARD" | grep -q "$s " && ok "card carries $s" || bad "card lacks $s (install.sh pushes it)"
+    case "$s" in pro-tuning/*) p='"pro-tuning", "install-protune.sh"' ;; *) p="\"$s\"" ;; esac
+    grep -qF "$p" "$R/bin/etk_pitstop.py" && ok "couch update carries $s" || bad "couch update lacks $s (install.sh pushes it)"
+done
+
 echo "seed gen: $PASS passed, $FAIL failed${REV:+ (against $REV)}"
 [ "$FAIL" -eq 0 ]
