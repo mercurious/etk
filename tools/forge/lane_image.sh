@@ -90,7 +90,7 @@ done
 # operator found it by reading the boot string on a freshly etched card.
 # A stale checkout is not a build failure, so nothing downstream can catch it.
 NODE_VER=$(grep -m1 '^APP_VERSION' "$HOME/etk/bin/etk_pitstop.py" 2>/dev/null | cut -d'"' -f2)
-NODE_HEAD=$(git -C "$HOME/etk" rev-parse --short HEAD 2>/dev/null || echo unknown)
+NODE_HEAD=$(git -C "$HOME/etk" rev-parse --short=9 HEAD 2>/dev/null || echo unknown)
 log "node kit: APP_VERSION=${NODE_VER:-?} HEAD=$NODE_HEAD"
 if [ -n "${EXPECT_VER:-}" ] && [ "$NODE_VER" != "$EXPECT_VER" ]; then
     log "FATAL: this node's ETK checkout is $NODE_VER but the release is $EXPECT_VER."

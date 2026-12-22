@@ -333,7 +333,7 @@ CERT_TNAME=$(_manifest_asset turnip)
 # The middleware is an input too — see lane_image.sh. Pass what the release
 # expects so the lane can refuse a node whose checkout drifted.
 CERT_VER=$(grep -m1 '^APP_VERSION' "$REPO_ROOT/bin/etk_pitstop.py" | cut -d'"' -f2)
-CERT_HEAD=$(git -C "$REPO_ROOT" rev-parse --short HEAD 2>/dev/null || echo "")
+CERT_HEAD=$(git -C "$REPO_ROOT" rev-parse --short=9 HEAD 2>/dev/null || echo "")   # lane_image.sh compares it as text: same length there
 # THE CARD SHIPS THE WHOLE DRIVER CATALOG. install.sh's DRIVER_CATALOG is the
 # shipped pair [stable default, dev arm] the operator picks between in the DRIVER
 # tab, but the image used to bake only the default — a flashed card offered a
