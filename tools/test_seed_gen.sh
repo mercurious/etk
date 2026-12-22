@@ -62,7 +62,7 @@ SEED="$TD/er/.seed_config"; mkdir -p "$TD/er"
 if [ -f "$GEN" ] && bash "$GEN" --repo "$R" --out "$SEED" --quiet > "$TD/gen.out" 2>&1; then ok "gen_seed.sh renders the seed from install.sh (exit 0)"
 else bad "gen_seed.sh renders the seed from install.sh (exit 0) — $( [ -f "$GEN" ] && tail -n1 "$TD/gen.out" || echo 'no generator at this revision')"; fi
 BLOCK=$(sed -n '/# --- seed boot-identity render (begin) ---/,/# --- seed boot-identity render (end) ---/p' "$LANE" 2>/dev/null)
-( ER="$TD/er"; REPO="$R"; KERNEL="/x/KERNEL.rocknix-gtk-20261001-0.6.4"; die(){ echo "LANE-DIE: $*" >&2; exit 1; }; eval "$BLOCK" ) > "$TD/lane.out" 2>&1
+( ER="$TD/er"; REPO="$R"; KERNEL="/x/KERNEL.rocknix-gtk-20261001-0.6.4"; BASE_GZ="/x/ROCKNIX-SM8250.aarch64-20261001.img.gz"; die(){ echo "LANE-DIE: $*" >&2; exit 1; }; eval "$BLOCK" ) > "$TD/lane.out" 2>&1
 grep -q 'LANE-DIE' "$TD/lane.out" && bad "lane render + prune block completes on the generated seed ($(grep LANE-DIE "$TD/lane.out" | head -1))" || ok "lane render + prune block completes on the generated seed"
 
 # --- 2. the unit set: what install.sh WRITES under .config is what the card gets -------

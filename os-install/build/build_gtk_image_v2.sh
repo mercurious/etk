@@ -156,7 +156,8 @@ elif [ "$SEED_GEN" = 1 ]; then
   # OpenABL keeps them in ::/dtbs, grub-era at $FLIP2_DTB; an ABL base (in the boot.img) passes none.
   BASE_DTB_ARGS=()
   for _d in ::/dtbs/sm8250-retroidpocket-flip2.dtb ::/dtbs/sm8250-retroidpocket-flip2-visionox.dtb "::$FLIP2_DTB"; do
-    _f="/tmp/base_$(basename "$_d")"; rm -f "$_f"
+    # Named by the whole path: two candidates share a basename, and the rm must not take the other's copy.
+    _f="/tmp/base_$(printf '%s' "${_d#::/}" | tr / _)"; rm -f "$_f"
     if MC "$_d" "$_f"; then BASE_DTB_ARGS+=(--base-dtb "$_f"); fi
   done
   bash "$REPO/os-install/build/gen_seed.sh" --repo "$REPO" --out "$ER/.seed_config" ${BASE_DTB_ARGS[@]+"${BASE_DTB_ARGS[@]}"} \
