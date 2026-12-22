@@ -1,5 +1,7 @@
 # AGENTS.md
 
+Project handoff: read `etk-dossiers/HANDOFF.md` (the private companion repo, cloned inside this checkout) before starting work.
+
 ## Git identity firewall
 
 The maintainer has two GitHub identities that must never cross. Each repo belongs to exactly
