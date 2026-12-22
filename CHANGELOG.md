@@ -19,8 +19,6 @@ Stack: RPCS3 **GTK Edition 0.12.0** (upstream RPCS3 `fecb84e14`) · Mesa Turnip 
 - **Skate 3 (BLUS30464) crashes on the 0.12.0 core.** Pin it to `0.10.1` in Pitstop's
   TUNING > CORE. The macOS / Linux installer brings that core; the card image and the Windows
   installer carry 0.12.0 only.
-- **Chiaki Remote Play does not start on ROCKNIX 20261202.** The OS moved to a newer ffmpeg than
-  our build uses. The Tools entry is still there; an update will bring it back.
 
 ### Changes
 
@@ -35,6 +33,10 @@ Stack: RPCS3 **GTK Edition 0.12.0** (upstream RPCS3 `fecb84e14`) · Mesa Turnip 
 - **The card image carries the whole kit.** Pitlink over USB, the external display mirror and
   PADDOCK's game installer were missing files on a freshly flashed card. Pitstop's **Check for ETK
   Updates** now brings Pitlink's USB file too.
+
+- **Chiaki Remote Play starts again.** ROCKNIX moved to a newer ffmpeg in 20261001 and again in
+  20261101, and our build could no longer start. It now carries its own video decoders, so an OS
+  update can't break it that way.
 
 - **The boot line names the ROCKNIX release the device runs.** `ROCKNIX-GTK 0.12.0-20261202 --
   Mic Drop Edition -- kernel 0.7.1`: the date is the OS's own (`/etc/os-release`), no longer the
