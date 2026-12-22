@@ -296,7 +296,7 @@ OUT=$(fetch bls "" bad); printf '%s' "$OUT" | grep -q 'IMG=none' && printf '%s' 
 OUT=$(fetch bls "" fail); printf '%s' "$OUT" | grep -q 'IMG=none' && printf '%s' "$OUT" | grep -q 'Could not fetch' && ok "one-liner: no network is named, the rig stays as it is" || bad "one-liner: no network is named ($OUT)"
 : > "$U/curl.log"; OUT=$(fetch bls "/x/KERNEL.mine" ok); printf '%s' "$OUT" | grep -q 'IMG=KERNEL.mine' && ok "one-liner: an explicit KERNEL_IMAGE wins" || bad "one-liner: an explicit KERNEL_IMAGE wins"
 [ -s "$U/curl.log" ] && bad "one-liner: no fetch when one is named" || ok "one-liner: no fetch when one is named"
-: > "$U/curl.log"; OUT=$(fetch abl "" ok); printf '%s' "$OUT" | grep -q 'needs ROCKNIX 20261101' && ok "one-liner: a 20261001 rig is told to update ROCKNIX" || bad "one-liner: a 20261001 rig is told ($OUT)"
+: > "$U/curl.log"; OUT=$(fetch abl "" ok); printf '%s' "$OUT" | grep -q 'needs ROCKNIX 20261202' && ok "one-liner: a 20261001 rig is told to update ROCKNIX" || bad "one-liner: a 20261001 rig is told ($OUT)"
 [ -s "$U/curl.log" ] && bad "one-liner: nothing fetched on the ABL chain" || ok "one-liner: nothing fetched on the ABL chain"
 : > "$U/curl.log"; OUT=$(ETK_KERNEL_FETCH=0 fetch bls "" ok); [ -s "$U/curl.log" ] && bad "one-liner: ETK_KERNEL_FETCH=0 turns it off" || ok "one-liner: ETK_KERNEL_FETCH=0 turns it off"
 rm -f "$U/curl.log"

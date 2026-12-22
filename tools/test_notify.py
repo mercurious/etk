@@ -610,7 +610,7 @@ BULK = sorted(int(m.group(1)) for _, ln in CALLS
               for m in [re.match(r"^\s*rig_toast\s+(\d+)\s.*\$ETK_TOAST_BULK_MS", ln)]
               if m)
 check("the long-backstop map is exactly the intended bulk windows",
-      BULK, [9, 11, 13, 20, 30, 44, 55, 56, 62, 65, 69])
+      BULK, [9, 11, 13, 20, 30, 44, 55, 56, 62, 65, 69, 69])   # 69 twice: core fetch, core push
 
 # A call site inside a function body may simply never be called; one inside a
 # quoted heredoc is dead text shipped to the rig. Both are silent failures.

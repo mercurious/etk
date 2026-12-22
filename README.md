@@ -5,10 +5,10 @@ The **Gran Turismo Kit** (GTK) is a specialty installation for your **Retroid Po
      alt="GT5P Suzuka chase cam, blue Nissan Skyline GT-R approaching a sweeping corner, mini-map visible, position 12 of 12 lap 2 of 3." />
 
 > [!IMPORTANT]
-> **ETK v0.11.0 is out, built on ROCKNIX 20261101.** The OpenABL Edition moves the kit onto ROCKNIX's new bootloader, OpenABL. The GTK kernel now sits **beside** the stock one in its own boot entry, so a ROCKNIX update is safe to take, a kernel that won't load falls back to stock by itself, and the kit follows the OS without you.
+> **ETK v0.12.0 is out, built on ROCKNIX 20261202.** The Mic Drop Edition runs Gran Turismo games up to 13% faster with **Split Injection**: the GPU starts on each frame while it is still being drawn. The emulator is back on upstream RPCS3, and the Flip 2's built-in mic is now native in ROCKNIX.
 >
 > - **New rig?** Flash the [card image](https://github.com/mercurious/etk/releases/latest). It sets itself up over the first boots and asks for one reboot. Windows users: this is your path — the Windows installer can't deliver the kernel.
-> - **On a GTK rig (ROCKNIX 20261001)?** With the charger on, ≥ 50 % battery and 2 GB free on `/storage`: in ROCKNIX, `START` → `UPDATES & DOWNLOADS` → stable → take 20261101 (it flashes the new bootloader — don't interrupt it). Then run the one-liner below and reboot once. Your device model, shaders, saves and tunes carry over.
+> - **On a GTK rig (ROCKNIX 20261001 or 20261101)?** With the charger on, ≥ 50 % battery and 2 GB free on `/storage`: in ROCKNIX, `START` → `UPDATES & DOWNLOADS` → stable → take 20261202 (from 20261001 it flashes a new bootloader — don't interrupt it). Then run the one-liner below and reboot once. Your device model, shaders, saves and tunes carry over.
 > - **On ETK v0.9.0 or older?** Remove the old kit first with the **current** `uninstall.sh` (`curl -fsSL https://raw.githubusercontent.com/mercurious/etk/main/uninstall.sh -o ~/etk/uninstall.sh && bash ~/etk/uninstall.sh`), then follow the step above.
 > - **Screen dark after the update?** Hold **Vol−** at power-on and set *Device model* to **Retroid Pocket Flip2** (*Flip2 Visionox* only on 12 GB units).
      
@@ -57,7 +57,7 @@ It's easy to try the kit with a spare SD card and a USB card reader, and to go b
 5. **Ready to play** — but beware of shader storms early on (the spinner in the lower-left corner). They are one-time compiles banked in your shader vault; let camera pans and demo replays run, visit the dealership, and performance arrives as the vault saturates. The HUD counts every shader you bank, so even a crashed run was productive.
 
 ### Already have ROCKNIX?
-Set the update channel to stable (`START` → `UPDATES & DOWNLOADS`) and make sure you are on **20261101**, then run the one-liner above. On anything older, follow the migration box at the top first. Prefer a manual checkout? `git clone https://github.com/mercurious/etk` then `./install.sh` (Windows: `powershell -ExecutionPolicy Bypass -File .\windows_installer\etk-install.ps1`) from the repo root.
+Set the update channel to stable (`START` → `UPDATES & DOWNLOADS`) and make sure you are on **20261202**, then run the one-liner above. On anything older, follow the migration box at the top first. Prefer a manual checkout? `git clone https://github.com/mercurious/etk` then `./install.sh` (Windows: `powershell -ExecutionPolicy Bypass -File .\windows_installer\etk-install.ps1`) from the repo root.
 
 ## Key Kit Features
 | Exclusive Feature or Fix | What it does for you | Where you see it |
@@ -104,14 +104,14 @@ Set the update channel to stable (`START` → `UPDATES & DOWNLOADS`) and make su
 | Retroid Pocket | 6 | SM8550 Adreno 740 | (needs new profile + vault) | Not yet supported |
 
 ## ETK System Requirements
-The GTK fork is built from **ROCKNIX official release `20261101`** (the **GTK 0.11.0** stack, OpenABL boot chain).
+The GTK fork is built from **ROCKNIX official release `20261202`** (the **GTK 0.12.0** stack, OpenABL boot chain).
 | Type | Detail |
 |---|---|
 | Host System | macOS or Linux native, WSL; Windows via the card image or the [PowerShell port](https://github.com/mercurious/etk/wiki/Windows-Host) (kit only — no kernel lane, no Pitlink) |
-| OS | ROCKNIX-GTK on ROCKNIX 20261101 |
-| Kernel | rocknix-gtk 7.2.0 `0.7.0` (raw PE Image in its own boot entry: anti-lock + audio-fix + Flip 2 mic and USB-C power device trees + boot logo + USB-C charging) |
-| Emulator | RPCS3 **GTK Edition** 0.10.1 (ARMSX3 1.0.4 base) |
-| Driver | MESA Turnip 26.2.2 `gtk_0.7` (catalog of 9 in the DRIVER tab) |
+| OS | ROCKNIX-GTK on ROCKNIX 20261202 |
+| Kernel | rocknix-gtk 7.2.0 `0.7.1` (raw PE Image in its own boot entry: anti-lock + audio-fix + Flip 2 mic and USB-C power device trees + boot logo + USB-C charging) |
+| Emulator | RPCS3 **GTK Edition** 0.12.0 (upstream RPCS3 base); the macOS / Linux installer adds 0.10.1 in TUNING > CORE |
+| Driver | MESA Turnip 26.2.2 `gtk_0.7` (26.3.1 `gtk_0.9` dev build also in the DRIVER tab) |
 
 ## Removing ETK
 - `uninstall.sh` removes the kit and the GTK kernel and leaves ROCKNIX's own files alone (Windows: `windows_installer\etk-uninstall.ps1` runs the same block). It keeps a stock-kernel boot entry as a safe default; `--stock-entry-too` removes that as well. Your vault is kept unless you ask otherwise.

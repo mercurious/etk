@@ -2071,7 +2071,7 @@ if [ -z "${KERNEL_IMAGE:-}" ] && [ "${ETK_KERNEL_FETCH:-1}" != "0" ]; then
             say "${Y}[ETK]${N} Could not fetch the GTK kernel ${K_M_ASSET:-?} -- the rig keeps the kernel it has. Check the network and re-run."
         fi ;;
     abl)
-        say "${Y}[ETK]${N} This rig is on ROCKNIX 20261001. ETK's kernel for this release needs ROCKNIX 20261101: take the update, then re-run this installer." ;;
+        say "${Y}[ETK]${N} This rig is on ROCKNIX 20261001. ETK's kernel for this release needs ROCKNIX 20261202: take the update, then re-run this installer." ;;
     esac
 fi
 # <<< release kernel
@@ -3135,12 +3135,12 @@ rm -f "$TURNIP_OUT_FILE"
 # the FIRST entry IS the default (DEFAULT_RPCS3 and its sha below are derived
 # from it) and must equal config/gtk_stack.json's rpcs3 pin.
 # A mint moves this one list + its core_sha() arms. Data: [0.12.0 fecb84e14 (the
-# default, forged 2026-12-02), 0.11.0 b19cedaaf (minted 2026-11-03, last month's,
-# kept for regression testing)]; both ship as v0.12.0 release assets.
-CORE_CATALOG="rpcs3-etk_gtk-edition-0.12.0_rpcs3-fecb84e14_linux_aarch64.AppImage rpcs3-etk_gtk-edition-0.11.0_rpcs3-b19cedaaf_linux_aarch64.AppImage"
+# default, on upstream RPCS3), 0.10.1 8290349e5 (v0.11.0's default, on ARMSX3: the
+# last core that holds Skate 3)]; both ship as v0.12.0 release assets.
+CORE_CATALOG="rpcs3-etk_gtk-edition-0.12.0_rpcs3-fecb84e14_linux_aarch64.AppImage rpcs3-etk_gtk-edition-0.10.1_armsx3-8290349e5_linux_aarch64.AppImage"
 core_sha() { case "$1" in
     rpcs3-etk_gtk-edition-0.12.0_rpcs3-fecb84e14_linux_aarch64.AppImage) echo "881ddb8ed68c3120d2bb969557b8e97e4f8d20bdefd1c582808c2e9dc958ca92" ;;
-    rpcs3-etk_gtk-edition-0.11.0_rpcs3-b19cedaaf_linux_aarch64.AppImage) echo "c416435d7cc0b07e3bed5b112f39c1b3ba27b02e4416c4cc09dc47e8fc5ddbd5" ;;
+    rpcs3-etk_gtk-edition-0.10.1_armsx3-8290349e5_linux_aarch64.AppImage) echo "37c0d5c4fb29785a306168e410ae6674027ea03940c85d8fbeb813a31b2a25af" ;;
     *) echo "" ;; esac; }
 rig_toast 60 "RPCS3 core staging" || true
 DEFAULT_RPCS3="${CORE_CATALOG%% *}"

@@ -1359,7 +1359,9 @@ someone could re-run; charts carry their N and their date window.
 
 ### C.3 The naming system (thematic metaphors)
 Innovations ship under the racing metaphor, mechanism named beside it: **anti-lock**
-(the GPU-wedge net stack), **KERS** (sync-economy cycle reclaim), **DDU** (the HUD),
+(the GPU-wedge net stack), **KERS** (sync-economy cycle reclaim), **Split Injection** (a frame's
+draws go to the GPU every 100 instead of in ~5 batches, so it works while RSX still records;
+`GTK_SPLIT_INJECTION`), **DDU** (the HUD),
 **Pitstop / DRIVER / POWER / PADDOCK** (the app surfaces), **the vault** (shader bank),
 **Fable's Challenge** (the KPI), **Garage-to-Car** (the roles), **TREADWEAR** (SD-card
 wear — the tyres, the rig's one consumable; mechanism `tools/card_doctor.py`). In A/B sections:

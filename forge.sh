@@ -520,7 +520,7 @@ if lane_selected rpcs3; then
             # few other cumulative patches on the node (the same test the pin just failed; a
             # sha of the banked diff is NOT reliable -- git's index lines differ by tree).
             # The same goes for an earlier committed version of the SAME patch file (2026-12-04:
-            # the 0.12.0 patch gained Rolling start under its unchanged name, and the node tree,
+            # the 0.12.0 patch gained Split Injection under its unchanged name, and the node tree,
             # still at the 12-02 0.12.0 rest, failed here as UNKNOWN): check those too.
             _prev=""
             _pdir=$(mktemp -d)

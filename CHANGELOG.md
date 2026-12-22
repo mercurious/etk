@@ -4,13 +4,31 @@ All notable changes to the ETK are documented here. This project adheres to [Sem
 
 ## [0.12.0] - unreleased — Mic Drop Edition
 
-- **Rolling start: Gran Turismo games run up to 13% faster.** RPCS3 handed the GPU each frame
+Stack: RPCS3 **GTK Edition 0.12.0** (upstream RPCS3 `fecb84e14`) · Mesa Turnip **26.2.2 gtk_0.7**
+(dev build: 26.3.1 gtk_0.9) · kernel **rocknix-gtk-20261202-0.7.1** (7.2.0) · base
+**ROCKNIX official 20261202**.
+
+### Moving to this release
+
+- **On a GTK rig:** take the ROCKNIX 20261202 update with the charger on, 50 % battery or more and
+  2 GB free on `/storage`, then run the one-liner and cold boot.
+- **New rig:** flash the card image. It sets itself up over the first boots and asks for one reboot.
+
+### Known behaviour
+
+- **Skate 3 (BLUS30464) crashes on the 0.12.0 core.** Pin it to `0.10.1` in Pitstop's
+  TUNING > CORE. The macOS / Linux installer brings that core; the card image and the Windows
+  installer carry 0.12.0 only.
+
+### Changes
+
+- **Split Injection: Gran Turismo games run up to 13% faster.** RPCS3 handed the GPU each frame
   in a few big batches, so the GPU sat idle while the frame was being built, and then the game
-  stalled waiting for it to catch up. The 0.12.0 core sends the GPU work every 100 draws, so it
-  starts while the frame is still being drawn. Raced on car12: Gran Turismo 5 Prologue went
-  from 25.5 to 28.8 fps at Fuji (+13%), GT HD Concept from 46.5 to 49.8 fps, and Gran Turismo 6
-  from 11.9 to 12.7 fps. It is on for every game; `GTK_ROLLING_START=0` in `etk.conf`'s
-  `RPCS3_ENV_FLAGS` turns it off.
+  stalled waiting for it to catch up. Like an engine that splits one big fuel shot into several,
+  the 0.12.0 core sends the GPU work every 100 draws, so it starts while the frame is still being
+  drawn. Raced on car12: Gran Turismo 5 Prologue went from 25.5 to 28.8 fps at Fuji (+13%), GT HD
+  Concept from 46.5 to 49.8 fps, and Gran Turismo 6 from 11.9 to 12.7 fps. It is on for every game;
+  `GTK_SPLIT_INJECTION=0` in `etk.conf`'s `RPCS3_ENV_FLAGS` turns it off.
 
 - **The boot line names the ROCKNIX release the device runs.** `ROCKNIX-GTK 0.12.0-20261202 --
   Mic Drop Edition -- kernel 0.7.1`: the date is the OS's own (`/etc/os-release`), no longer the
@@ -22,10 +40,10 @@ All notable changes to the ETK are documented here. This project adheres to [Sem
   on that base. On ROCKNIX 20261101 the kit's mic setup installs as before.
 - **Two of each: Turnip drivers and RPCS3 cores.** A release now ships two Turnip drivers (the
   stable default and the latest dev build) instead of every driver so far, and two RPCS3
-  cores: the default and the previous release's, kept for regression testing. The installer
-  fetches both cores into TUNING > CORE. Older drivers stay downloadable from the older
-  releases. A rig that had picked a driver that is no longer shipped runs stock Turnip after the
-  next install, and the DRIVER tab says so; pick a build and reboot.
+  cores: the default (0.12.0) and the previous release's (0.10.1), for games that ran better on
+  it. The installer fetches both cores into TUNING > CORE. Older drivers stay downloadable from
+  the older releases. A rig that had picked a driver that is no longer shipped runs stock Turnip
+  after the next install, and the DRIVER tab says so; pick a build and reboot.
 - **TUNING > CORE: `default` and `stock`.** The certification label is gone: the first core is
   simply the `default`, shown with its version (`default (0.12.0)`), and the other cores are
   listed by version. A title can now also be pinned to ROCKNIX's own RPCS3 (`stock`). A title

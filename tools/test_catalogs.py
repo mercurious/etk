@@ -84,7 +84,7 @@ write(pit.FIELDS_JSON, "[]\n")
 pit.CORE_WRAPPER_PATH = os.path.join(FIX, "etk-rpcs3-launch.sh")
 write(pit.CORE_WRAPPER_PATH, "#!/bin/bash\n", 0o755)
 NEWEST = "rpcs3-etk_gtk-edition-0.12.0_rpcs3-fecb84e14_linux_aarch64.AppImage"
-PREVIOUS = "rpcs3-etk_gtk-edition-0.11.0_rpcs3-b19cedaaf_linux_aarch64.AppImage"
+PREVIOUS = "rpcs3-etk_gtk-edition-0.10.1_armsx3-8290349e5_linux_aarch64.AppImage"
 for core in (NEWEST, PREVIOUS):
     write(os.path.join(CORES, core), "appimage\n", 0o755)
 pit.DEFAULT_CORE_SRC = os.path.join(FIX, "rpcs3-sa.custom.src")   # which core rpcs3-sa.custom is
@@ -108,7 +108,7 @@ def _core():
     check("no pin reads as default", row and row["current_val"], "default")
     label = getattr(pit, "_core_option_label", None)
     check("labels: default (<its version>), the cores by version, stock",
-          [label(o, opts) for o in opts] if label else None, ["default (0.12.0)", "0.11.0", "0.12.0", "stock"])
+          [label(o, opts) for o in opts] if label else None, ["default (0.12.0)", "0.10.1", "0.12.0", "stock"])
     check("a stock pin is written to core_map.tsv", pit._core_map_write("NPEA00050", "stock"), True)
     with open(pit.RPCS3_CORE_MAP) as f:
         check("core_map.tsv row the wrapper reads", [ln for ln in f.read().splitlines() if not ln.startswith("#")],
