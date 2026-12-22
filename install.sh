@@ -3139,7 +3139,7 @@ rm -f "$TURNIP_OUT_FILE"
 # last core that holds Skate 3)]; both ship as v0.12.0 release assets.
 CORE_CATALOG="rpcs3-etk_gtk-edition-0.12.0_rpcs3-fecb84e14_linux_aarch64.AppImage rpcs3-etk_gtk-edition-0.10.1_armsx3-8290349e5_linux_aarch64.AppImage"
 core_sha() { case "$1" in
-    rpcs3-etk_gtk-edition-0.12.0_rpcs3-fecb84e14_linux_aarch64.AppImage) echo "881ddb8ed68c3120d2bb969557b8e97e4f8d20bdefd1c582808c2e9dc958ca92" ;;
+    rpcs3-etk_gtk-edition-0.12.0_rpcs3-fecb84e14_linux_aarch64.AppImage) echo "626e9842678efffcfb842949ab07bf2cd0d8021bc3e4cd14027eb54ee9977cea" ;;
     rpcs3-etk_gtk-edition-0.10.1_armsx3-8290349e5_linux_aarch64.AppImage) echo "37c0d5c4fb29785a306168e410ae6674027ea03940c85d8fbeb813a31b2a25af" ;;
     *) echo "" ;; esac; }
 rig_toast 60 "RPCS3 core staging" || true

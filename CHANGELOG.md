@@ -2,7 +2,7 @@
 
 All notable changes to the ETK are documented here. This project adheres to [Semantic Versioning](https://semver.org/).
 
-## [0.12.0] - unreleased — Mic Drop Edition
+## [0.12.0] - 2026-12-21 — Mic Drop Edition
 
 Stack: RPCS3 **GTK Edition 0.12.0** (upstream RPCS3 `fecb84e14`) · Mesa Turnip **26.2.2 gtk_0.7**
 (dev build: 26.3.1 gtk_0.9) · kernel **rocknix-gtk-20261202-0.7.1** (7.2.0) · base
