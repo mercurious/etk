@@ -33,8 +33,8 @@ Stack: RPCS3 **GTK Edition 0.12.0** (upstream RPCS3 `fecb84e14`) · Mesa Turnip 
   `GTK_SPLIT_INJECTION=0` in `etk.conf`'s `RPCS3_ENV_FLAGS` turns it off.
 
 - **The card image carries the whole kit.** Pitlink over USB, the external display mirror and
-  PADDOCK's game installer were missing files on a flashed card, and worked only after a host
-  install. Pitstop's **Check for ETK Updates** now brings Pitlink's USB file too.
+  PADDOCK's game installer were missing files on a freshly flashed card. Pitstop's **Check for ETK
+  Updates** now brings Pitlink's USB file too.
 
 - **The boot line names the ROCKNIX release the device runs.** `ROCKNIX-GTK 0.12.0-20261202 --
   Mic Drop Edition -- kernel 0.7.1`: the date is the OS's own (`/etc/os-release`), no longer the
