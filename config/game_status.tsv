@@ -14,7 +14,7 @@
 # never started, not one refusing to close. Only two of the seven survive this
 # filter.
 #
-# SOURCE: github.com/mercurious/etk/wiki/Tested-Games, synced 2026-08-10.
+# SOURCE: github.com/mercurious/etk/wiki/Tested-Games, synced 2026-11-27.
 # The WIKI is the operator's working surface; this file is the machine-readable
 # copy that tools/ reads. If they disagree, the wiki wins — re-sync this file.
 #
@@ -55,7 +55,7 @@ NPUB31698	playable	Metal Slug 3
 NPUB31245	playable	Armored Core: Verdict Day
 BCUS98114	in-game	Gran Turismo 5
 NPUB30471	in-game	Midnight Club: Los Angeles
-NPUA80275	in-game	Journey
+NPUA80275	playable	Journey
 NPUB30393	in-game	BioShock
 NPUB30704	in-game	GTA: Episodes from Liberty City
 BLUS30019	in-game	EA Sports Fight Night Round 3
@@ -63,13 +63,13 @@ NPUA80637	in-game	God of War: Chains of Olympus
 BCUS98148	in-game	LittleBigPlanet (disc)
 NPUA80491	in-game	God of War II HD
 NPUB30892	menus	SSX
-NPUA80643	menus	Ratchet & Clank
+NPUA80643	playable	Ratchet & Clank
 NPUB30638	menus	Red Dead Redemption (PSN)
 NPUB30521	menus	Need for Speed: Hot Pursuit
 BLUS30185	menus	Fallout 3
 BLUS31156	menus	Grand Theft Auto V
-NPUB30457	regression	Ridge Racer 7
-BLUS30443	none	Demon's Souls
+NPUB30457	playable	Ridge Racer 7
+BLUS30443	playable	Demon's Souls
 NPUB30789	none	Need for Speed: Most Wanted
 #
 # NAMING DISCREPANCIES vs the rig's launcher filenames — worth an operator
